@@ -1,61 +1,21 @@
-export type MeetingStatus = "recording" | "finished" | "done";
-export type AnalysisStatus = "pending" | "running" | "done" | "failed" | "skipped";
+/** Los tipos de las respuestas salen del contrato OpenAPI (`make contracts`): si la API cambia, no compila. */
+import type { components as Assistant } from "./contracts/assistant";
+import type { components as Transcriber } from "./contracts/transcriber";
 
-export interface Meeting {
-  id: number;
-  title: string;
-  project: string;
-  status: MeetingStatus;
-  analysis_status: AnalysisStatus;
-  analysis_error: string | null;
-  summary: string | null;
-  created_at: string;
-  finished_at: string | null;
-}
+type Schemas = Transcriber["schemas"];
 
-export interface Progress {
-  chunks_total: number;
-  chunks_pending: number;
-  chunks_processing: number;
-  chunks_done: number;
-  chunks_failed: number;
-  segments: number;
-}
-
-export interface Segment {
-  id: number;
-  source: string;
-  start: number;
-  end: number;
-  text: string;
-  avg_logprob: number | null;
-  low_confidence: boolean;
-}
-
-export interface SearchHit {
-  meeting_id: number;
-  segment_id: number;
-  start: number;
-  text: string;
-}
-
-export interface SystemInfo {
-  whisper_model: string;
-  whisper_language: string;
-  analyzer: string;
-  ollama_model: string;
-  ollama_reachable: boolean;
-  ollama_model_installed: boolean;
-  queue: number;
-}
+export type Meeting = Schemas["MeetingOut"];
+export type MeetingStatus = Schemas["MeetingStatus"];
+export type AnalysisStatus = Schemas["AnalysisStatus"];
+export type Progress = Schemas["MeetingProgress"];
+export type Segment = Schemas["SegmentOut"];
+export type SearchHit = Schemas["SearchHit"];
+export type SystemInfo = Schemas["SystemInfo"];
 
 // ---------- Asistente en vivo (módulo 3) ----------
-export interface AssistantStatus {
-  following: boolean;
-  questions: number;
-  answers: number;
-}
+export type AssistantStatus = Assistant["schemas"]["StatusOut"];
 
+/** Eventos del flujo SSE: OpenAPI no los describe, así que este tipo se mantiene a mano. */
 export type AssistantEvent =
   | {
       id: number;
