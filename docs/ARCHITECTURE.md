@@ -58,7 +58,7 @@ no ven sesiones ni transacciones (ver [ADR 0005](adr/0005-repositorios-en-lugar-
 ### Inyección de dependencias
 
 `application.runtime.Runtime` agrupa las dependencias ya cableadas (repositorios, cola, almacén de audio, transcriptor,
-analizador). `bootstrap` lo construye; la API, el worker y los tests lo reciben. Los casos de uso son funciones que
+voces, analizador, vectores). `bootstrap` lo construye; la API, el worker y los tests lo reciben. Los casos de uso son funciones que
 reciben `rt`, sin estado global.
 
 ## Convenciones comunes

@@ -16,6 +16,8 @@ WEB          ?= http://127.0.0.1:3000
 PYTHON       ?= $(shell command -v py >/dev/null 2>&1 && echo py || echo python)
 WHISPER      := $(or $(MT_WHISPER_MODEL),small)
 LLM          := $(or $(MT_OLLAMA_MODEL),qwen2.5:7b)
+# Buscar por significado. `MT_EMBEDDING_MODEL=` (vacío) en .env lo desactiva y no se descarga.
+EMBEDDING    := $(if $(filter undefined,$(origin MT_EMBEDDING_MODEL)),embeddinggemma,$(MT_EMBEDDING_MODEL))
 AUTH         := -H "Authorization: Bearer $(MT_API_TOKEN)"
 
 # Se usa en linea (no con un make recursivo): en Windows el sub-make puede no encontrar sh.
@@ -56,7 +58,7 @@ check: ## Comprueba que docker (y ollama en modo host) estan disponibles
 	fi
 	@echo "OK: entorno (ollama=$(OLLAMA))"
 
-models: whisper-model llm-model ## Descarga Whisper y el LLM solo si no estan ya
+models: whisper-model llm-model ## Descarga Whisper, las voces, el LLM y el de búsqueda solo si no estan ya
 
 whisper-model: ## Descarga al volumen el modelo de Whisper y los de voces si faltan
 	@$(COMPOSE) build -q api
@@ -67,18 +69,19 @@ whisper-model: ## Descarga al volumen el modelo de Whisper y los de voces si fal
 	  docker compose --profile setup run --rm models; \
 	fi
 
-llm-model: ## Descarga el LLM en Ollama (host o contenedor) si falta
+llm-model: ## Descarga en Ollama (host o contenedor) el LLM y el modelo de búsqueda si faltan
 ifeq ($(OLLAMA),host)
-	@if ollama list | awk 'NR>1{print $$1}' | grep -qxE '$(LLM)(:latest)?'; then \
-	  echo "OK: LLM '$(LLM)' ya instalado en Ollama local"; \
-	else \
-	  echo "Descargando '$(LLM)' en Ollama local..."; ollama pull $(LLM); \
-	fi
+	@for m in $(LLM) $(EMBEDDING); do \
+	  if ollama list | awk 'NR>1{print $$1}' | grep -qxE "$$m(:latest)?"; then echo "OK: '$$m' ya instalado en Ollama local"; \
+	  else echo "Descargando '$$m' en Ollama local..."; ollama pull "$$m" || exit 1; fi; \
+	done
 else
 	@docker compose --profile setup run --rm --entrypoint sh ollama-pull -c \
 	  'ollama serve >/dev/null 2>&1 & sleep 5; \
-	   if ollama list | awk "NR>1{print \$$1}" | grep -qxE "$(LLM)(:latest)?"; then echo "OK: LLM $(LLM) ya instalado"; \
-	   else ollama pull $(LLM); fi'
+	   for m in $(LLM) $(EMBEDDING); do \
+	     if ollama list | awk "NR>1{print \$$1}" | grep -qxE "$$m(:latest)?"; then echo "OK: $$m ya instalado"; \
+	     else ollama pull "$$m" || exit 1; fi; \
+	   done'
 endif
 
 up: ## Construye y arranca los servicios y espera a /health

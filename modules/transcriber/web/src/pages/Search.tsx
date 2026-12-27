@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { TextSearch } from "lucide-react";
+import { Sparkles, TextSearch } from "lucide-react";
 import { api } from "../api";
-import { Empty, highlight, SearchBox } from "../components/ui";
+import { Chip, Empty, highlight, SearchBox } from "../components/ui";
 import { fmtDate, fmtTs, meetingTitle, plural, SPEAKER } from "../format";
 import type { SearchHit } from "../types";
 
@@ -21,6 +21,7 @@ export function Search() {
   const project = params.get("project") ?? "";
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
+  const meaning = params.get("mode") === "meaning";
   const [text, setText] = useState(term);
 
   const change = (key: string, value: string) =>
@@ -47,10 +48,11 @@ export function Search() {
     isFetching,
     error,
   } = useQuery({
-    queryKey: ["search", term, where],
-    queryFn: () => api.search(term, where, LIMIT),
+    queryKey: ["search", term, where, meaning],
+    queryFn: () => api.search(term, where, meaning ? 15 : LIMIT, meaning),
     enabled: term.length >= 2,
     placeholderData: (prev) => prev,
+    retry: false,
   });
   const { data: meetings } = useQuery({ queryKey: ["meetings"], queryFn: api.meetings });
   const projects = useMemo(
@@ -68,7 +70,9 @@ export function Search() {
       <header className="page-head">
         <div>
           <h1>Buscar</h1>
-          <p className="muted">Encuentra cualquier frase dicha en cualquier reunión. No hace falta poner tildes.</p>
+          <p className="muted">
+            Encuentra cualquier frase dicha en cualquier reunión. Por significado, aunque se dijera con otras palabras.
+          </p>
         </div>
       </header>
 
@@ -81,6 +85,14 @@ export function Search() {
         placeholder="presupuesto, fecha de entrega…"
         busy={isFetching}
       />
+      <div className="chips" role="group" aria-label="Cómo buscar">
+        <Chip on={!meaning} onClick={() => change("mode", "")}>
+          Por palabras
+        </Chip>
+        <Chip on={meaning} onClick={() => change("mode", "meaning")}>
+          <Sparkles size={13} aria-hidden /> Por significado
+        </Chip>
+      </div>
       <div className="search-filters">
         <label className="field">
           <span>Proyecto</span>
@@ -108,17 +120,20 @@ export function Search() {
       )}
       {term.length < 2 ? (
         <Empty icon={<TextSearch size={24} />} title="Escribe al menos 2 letras" />
-      ) : hits && !hits.length ? (
+      ) : error ? null : hits && !hits.length ? (
         <Empty icon={<TextSearch size={24} />} title="Sin coincidencias">
-          Nadie dijo «{term}» en {project || from || to ? "las reuniones elegidas" : "ninguna reunión transcrita"}.
+          {meaning ? "Ninguna reunión preparada todavía habla de" : "Nadie dijo"} «{term}» en{" "}
+          {project || from || to ? "las reuniones elegidas" : "ninguna reunión transcrita"}.
         </Empty>
       ) : (
         <div className="search-results">
           {hits && (
             <p className="muted small" role="status">
-              {hits.length === LIMIT
-                ? `Las ${LIMIT} más recientes`
-                : plural(hits.length, "coincidencia", "coincidencias")}{" "}
+              {meaning
+                ? "Lo más parecido"
+                : hits.length === LIMIT
+                  ? `Las ${LIMIT} más recientes`
+                  : plural(hits.length, "coincidencia", "coincidencias")}{" "}
               en {plural(groups.length, "reunión", "reuniones")}
             </p>
           )}
@@ -135,7 +150,7 @@ export function Search() {
                 <Link key={h.segment_id} to={`/meetings/${id}?seg=${h.segment_id}`} className="search-hit">
                   <span className="bubble-ts mono">{fmtTs(h.start)}</span>
                   <span>
-                    <span className="muted small">{SPEAKER[h.source]}: </span>
+                    {!meaning && <span className="muted small">{SPEAKER[h.source]}: </span>}
                     {highlight(h.text, term)}
                   </span>
                 </Link>

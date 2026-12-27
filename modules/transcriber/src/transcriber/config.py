@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:7b"
     ollama_timeout: float = 900.0
     ollama_num_ctx: int = 8192  # ventana de contexto del LLM; el valor por defecto de Ollama (2-4k) recorta
+    # Buscar por significado, también con Ollama. Vacío lo desactiva.
+    embedding_model: str = "embeddinggemma"
     analysis_window_chars: int = 6000
 
 

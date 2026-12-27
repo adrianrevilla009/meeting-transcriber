@@ -9,12 +9,14 @@ from transcriber.adapters.outbound.analysis.fake import FakeAnalyzer
 from transcriber.adapters.outbound.analysis.ollama import OllamaAnalyzer, ollama_status
 from transcriber.adapters.outbound.diarization import sherpa
 from transcriber.adapters.outbound.diarization.fake import FakeDiarizer
+from transcriber.adapters.outbound.embedding.fake import FakeEmbedder
+from transcriber.adapters.outbound.embedding.ollama import OllamaEmbedder
 from transcriber.adapters.outbound.persistence import database
 from transcriber.adapters.outbound.persistence.repositories import SqlAudit, SqlJobs, SqlMeetings
 from transcriber.adapters.outbound.storage.audio_fs import FsAudioStore
 from transcriber.adapters.outbound.transcription.fake import FakeTranscriber
 from transcriber.adapters.outbound.transcription.faster_whisper import FasterWhisperTranscriber
-from transcriber.application.ports import AnalyzerPort, DiarizerPort, LlmStatus, TranscriberPort
+from transcriber.application.ports import AnalyzerPort, DiarizerPort, EmbedderPort, LlmStatus, TranscriberPort
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
 
@@ -57,6 +59,13 @@ def get_analyzer() -> AnalyzerPort | None:
     return None
 
 
+def get_embedder() -> EmbedderPort | None:
+    s = get_settings()
+    if s.analyzer == "fake":
+        return FakeEmbedder()
+    return OllamaEmbedder() if s.analyzer == "ollama" and s.embedding_model else None
+
+
 def get_llm_status() -> LlmStatus:
     if get_settings().analyzer == "ollama":
         return ollama_status()
@@ -75,6 +84,7 @@ def get_runtime() -> Runtime:
             transcriber=get_transcriber,
             diarizer=get_diarizer,
             analyzer=get_analyzer,
+            embedder=get_embedder,
             llm_status=get_llm_status,
         )
     return _runtime

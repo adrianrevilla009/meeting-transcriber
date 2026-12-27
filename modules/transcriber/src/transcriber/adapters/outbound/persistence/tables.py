@@ -1,11 +1,13 @@
 """Tablas (SQLAlchemy) y su paso a objetos del dominio. Fuera de la persistencia nadie las conoce."""
 
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
+from transcriber.adapters.outbound.persistence.vectors import Vector
 from transcriber.domain.models import (
     AnalysisStatus,
     Chunk,
@@ -44,6 +46,7 @@ class MeetingRow(Base):
     analysis_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     analysis_claimed_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    indexed_with: Mapped[str | None] = mapped_column(String(100), nullable=True)  # modelo de sus `passages`
 
     def to_domain(self) -> Meeting:
         return Meeting(
@@ -178,6 +181,19 @@ class QuestionRow(Base):
         return Question(
             key=self.key, text=self.text, ts=self.ts, origin=QuestionOrigin(self.origin), answer=self.answer
         )
+
+
+class PassageRow(Base):
+    """Varias frases seguidas y su vector, para buscar por significado. Se puede borrar y rehacer sin perder nada."""
+
+    __tablename__ = "passages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    meeting_id: Mapped[int] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"), index=True)
+    segment_id: Mapped[int] = mapped_column(ForeignKey("segments.id", ondelete="CASCADE"))
+    model: Mapped[str] = mapped_column(String(100))
+    text: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[Sequence[float]] = mapped_column(Vector())
 
 
 class AuditRow(Base):

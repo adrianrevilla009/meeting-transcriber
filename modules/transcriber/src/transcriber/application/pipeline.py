@@ -8,6 +8,7 @@ from pathlib import Path
 from transcriber.application.analysis import extract, summarize
 from transcriber.application.export import export
 from transcriber.application.leases import Heartbeat
+from transcriber.application.meaning import index_next
 from transcriber.application.ports import ChunkJob, SummaryJob
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
@@ -149,10 +150,11 @@ def run_transcription(rt: Runtime) -> bool:
 
 
 def run_analysis(rt: Runtime) -> bool:
-    """Una vuelta de resúmenes. Va en su propio hilo: un resumen largo no detiene la transcripción."""
+    """Una vuelta de resúmenes y, si no hay, de búsqueda por significado. Va en su propio hilo: un resumen largo no
+    detiene la transcripción."""
     job = claim_summary(rt)
     if job is None:
-        return False
+        return index_next(rt)
     process_summary(job, rt)
     return True
 

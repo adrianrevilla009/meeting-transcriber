@@ -4,8 +4,10 @@ El 'audio' es texto (transcriptor falso) y el LLM es el stub: lo que se valida e
 API, Postgres, worker y análisis, no la calidad de Whisper ni de Ollama.
 """
 
+from typing import Any
+
 import httpx
-from helpers import captured, new_meeting, upload, wait_done, wait_transcribed
+from helpers import captured, new_meeting, upload, wait_done, wait_transcribed, wait_until
 
 
 def test_services_report_healthy_and_the_llm_is_reachable(web: httpx.Client) -> None:
@@ -133,3 +135,19 @@ def test_voices_are_told_apart_and_named(web: httpx.Client, meetings: list[int])
     assert web.put(f"/api/meetings/{mid}/speakers/2", json={"name": "Luis"}).status_code == 204
     markdown = web.get(f"/api/meetings/{mid}/transcript").text
     assert "**Persona 1:** Hola" in markdown and "**Luis:** Empiezo yo." in markdown
+
+
+def test_search_by_meaning_finds_other_words(web: httpx.Client, meetings: list[int]) -> None:
+    mid = new_meeting(web, "E2E significado")
+    meetings.append(mid)
+    upload(web, mid, 0, "Falta aprobar el presupuesto de zepelines.")
+    web.post(f"/api/meetings/{mid}/finish")
+    wait_done(web, mid)
+
+    def found() -> list[dict[str, Any]] | None:
+        hits = web.get("/api/search/meaning", params={"q": "dinero de zepelines"}).json()
+        return hits if any(h["meeting_id"] == mid for h in hits) else None
+
+    first = wait_until(found, what="la reunión, preparada para buscar por significado")[0]
+    assert first["meeting_id"] == mid and first["text"] == "Falta aprobar el presupuesto de zepelines."
+    assert not web.get("/api/search", params={"q": "dinero de zepelines"}).json()

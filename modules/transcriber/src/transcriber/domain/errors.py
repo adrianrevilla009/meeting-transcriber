@@ -25,5 +25,9 @@ class MeetingNotFound(NotFound):
         super().__init__("Reunión no encontrada")
 
 
+class NotAvailable(Exception):
+    """Falta algo que esa función necesita, como un modelo sin descargar."""
+
+
 class NotAllowedNow(Exception):
     """La operación existe, pero no en el estado actual de la reunión."""

@@ -12,6 +12,7 @@ from transcriber.application.ports import (
     AudioStorePort,
     AuditPort,
     DiarizerPort,
+    EmbedderPort,
     JobQueue,
     LlmStatus,
     MeetingRepository,
@@ -29,4 +30,6 @@ class Runtime:
     transcriber: Callable[[], TranscriberPort]
     diarizer: Callable[[], DiarizerPort | None]
     analyzer: Callable[[], AnalyzerPort | None]
+    embedder: Callable[[], EmbedderPort | None]
     llm_status: Callable[[], LlmStatus]
+    index_paused_until: float = 0.0

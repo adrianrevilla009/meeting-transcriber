@@ -88,4 +88,23 @@ describe("Search page", () => {
     renderApp(<Search />, { route: "/?q=bizum" });
     expect(await screen.findByRole("alert")).toHaveTextContent("BD caída");
   });
+
+  it("searches by meaning, and says what is missing when it cannot", async () => {
+    const answers = [hit({ text: "El coste sube" }), hit({ segment_id: 11, text: "No llega el dinero" })];
+    const calls = mockApi({ ...routes, "GET /search/meaning": answers });
+    renderApp(<Search />, { route: "/?q=presupuesto" });
+    await userEvent.click(await screen.findByRole("button", { name: "Por significado" }));
+    expect(await screen.findByText("El coste sube")).toBeInTheDocument();
+    expect(screen.getByText(/Lo más parecido\s+en 1 reunión/)).toBeInTheDocument();
+    expect(screen.getByTestId("location")).toHaveTextContent("/?q=presupuesto&mode=meaning");
+    expect(calls.at(-1)?.path).toBe("/search/meaning?q=presupuesto&limit=15");
+  });
+
+  it("explains how to install the model when it is missing", async () => {
+    const detail = "Falta el modelo: ollama pull embeddinggemma";
+    mockApi({ ...routes, "GET /search/meaning": new Response(JSON.stringify({ detail }), { status: 503 }) });
+    renderApp(<Search />, { route: "/?q=presupuesto&mode=meaning" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(detail);
+    expect(screen.queryByText("Sin coincidencias")).not.toBeInTheDocument();
+  });
 });

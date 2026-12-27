@@ -20,6 +20,7 @@ from transcriber.domain.models import (
     SearchHit,
     Segment,
 )
+from transcriber.domain.passages import Passage
 from transcriber.domain.speakers import Speaker, Voice
 from transcriber.domain.transcription import RawSegment
 
@@ -42,6 +43,20 @@ class AnalyzerPort(Protocol):
     def extract(self, transcript_window: str) -> list[RawItem]:
         """Tareas, decisiones y fechas que dice haber encontrado. Nadie las ha comprobado todavía."""
         ...
+
+
+class EmbedderUnavailable(Exception):
+    """No se puede calcular el significado: el modelo no está o no responde. El mensaje dice qué hacer."""
+
+
+class EmbedderPort(Protocol):
+    """Convierte texto en vectores: cuanto más parecido el significado, más cerca."""
+
+    model: str
+
+    def documents(self, texts: Sequence[str]) -> list[list[float]]: ...
+
+    def query(self, text: str) -> list[float]: ...
 
 
 class AudioStorePort(Protocol):
@@ -113,6 +128,17 @@ class MeetingRepository(Protocol):
     def search(self, query: str, where: SearchFilter, limit: int) -> list[SearchHit]:
         """Frases con esas palabras (en cualquier orden y forma) o con ese fragmento tal cual, sin mirar las tildes.
         Primero las reuniones más recientes."""
+        ...
+
+    def not_indexed(self, model: str) -> Meeting | None:
+        """Una reunión transcrita que ese modelo aún no ha preparado para buscar por significado."""
+        ...
+
+    def save_passages(self, meeting_id: int, model: str, passages: Sequence[tuple[Passage, Sequence[float]]]) -> None:
+        """Sustituye los trozos de la reunión."""
+
+    def search_meaning(self, model: str, vector: Sequence[float], where: SearchFilter, limit: int) -> list[SearchHit]:
+        """Los trozos de conversación más parecidos, del más al menos."""
         ...
 
     def questions(self, meeting_id: int) -> list[Question]:

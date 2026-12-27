@@ -55,6 +55,7 @@ const pages: [name: string, path: () => string, ready: string][] = [
   ["transcript", () => `/meetings/${done}?seg=1`, ".bubble-row"],
   ["live", () => `/meetings/${live}`, ".split .bubble-row"],
   ["search", () => `/search?q=presupuesto`, ".search-hit"],
+  ["meaning", () => `/search?q=dinero&mode=meaning`, ".search-hit"],
 ];
 const devices = { desktop: { width: 1280, height: 800 }, phone: { width: 390, height: 844 } };
 

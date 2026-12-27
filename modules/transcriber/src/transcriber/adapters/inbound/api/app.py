@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
@@ -32,7 +32,7 @@ from transcriber.adapters.inbound.api.schemas import (
     SpeakerOut,
     SystemInfo,
 )
-from transcriber.application import meetings
+from transcriber.application import meaning, meetings
 from transcriber.application.export import markdown
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
@@ -242,14 +242,28 @@ def delete_meeting(meeting_id: int, rt: Rt) -> None:
     meetings.delete(rt, meeting_id)
 
 
-@router.get("/search", response_model=list[SearchHitOut])
-def search(
-    rt: Rt,
-    q: Annotated[str, Query(min_length=2, max_length=200)],
+def search_filter(
     project: str | None = None,
     since: Annotated[datetime | None, Query(description="Reuniones empezadas a partir de este momento")] = None,
     until: Annotated[datetime | None, Query(description="Reuniones empezadas antes de este momento")] = None,
-    limit: Annotated[int, Query(ge=1, le=200)] = 50,
-) -> list[SearchHitOut]:
+) -> SearchFilter:
+    return SearchFilter(project, since, until)
+
+
+Words = Annotated[str, Query(min_length=2, max_length=200)]
+Where = Annotated[SearchFilter, Depends(search_filter)]
+
+
+@router.get("/search", response_model=list[SearchHitOut])
+def search(rt: Rt, q: Words, where: Where, limit: Annotated[int, Query(ge=1, le=200)] = 50) -> list[SearchHitOut]:
     """Frases dichas en cualquier reunión. No distingue tildes ni mayúsculas, y encuentra otras formas de la palabra."""
-    return [SearchHitOut.of(hit) for hit in rt.meetings.search(q, SearchFilter(project, since, until), limit)]
+    return [SearchHitOut.of(hit) for hit in rt.meetings.search(q, where, limit)]
+
+
+@router.get("/search/meaning", response_model=list[SearchHitOut])
+def search_by_meaning(
+    rt: Rt, q: Words, where: Where, limit: Annotated[int, Query(ge=1, le=50)] = 15
+) -> list[SearchHitOut]:
+    """Los trozos de conversación que más se parecen a lo que se pregunta, aunque se dijera con otras palabras.
+    503 si falta el modelo."""
+    return [SearchHitOut.of(hit) for hit in meaning.search(rt, q, where, limit)]

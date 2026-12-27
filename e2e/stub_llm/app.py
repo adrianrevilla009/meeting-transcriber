@@ -11,6 +11,8 @@ Sirve a tres clientes a la vez (se distinguen por el prompt de sistema):
 """
 
 import json
+import re
+import zlib
 from collections.abc import Iterator
 from typing import Any
 
@@ -19,6 +21,7 @@ from fastapi.responses import StreamingResponse
 
 app = FastAPI(title="stub-llm")
 KINDS = {"task": "hay que", "decision": "decidimos", "date": "el día"}
+SAME_AS = {"dinero": "presupuesto"}
 CAPTURED: list[dict[str, Any]] = []
 
 
@@ -71,9 +74,21 @@ async def chat(request: Request) -> Any:
     }
 
 
+@app.post("/api/embed")
+async def embed(request: Request) -> dict[str, Any]:
+    """«Significado» de pruebas: cuenta palabras, y «dinero» cuenta como «presupuesto»."""
+    vectors = []
+    for text in (await request.json())["input"]:
+        vector = [0.01] * 64
+        for word in re.findall(r"\w+", text.split(": ")[-1].lower()):
+            vector[zlib.crc32(SAME_AS.get(word, word).encode()) % 64] += 1
+        vectors.append(vector)
+    return {"embeddings": vectors}
+
+
 @app.get("/api/tags")
 def tags() -> dict[str, Any]:
-    return {"models": [{"name": "qwen2.5:7b"}, {"name": "qwen2.5:3b"}]}
+    return {"models": [{"name": "qwen2.5:7b"}, {"name": "qwen2.5:3b"}, {"name": "embeddinggemma"}]}
 
 
 @app.get("/_captured")
