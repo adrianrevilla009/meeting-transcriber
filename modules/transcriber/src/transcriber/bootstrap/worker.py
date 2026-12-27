@@ -5,8 +5,6 @@ import signal
 import threading
 from collections.abc import Callable
 
-from sqlalchemy.orm import Session
-
 from transcriber.application.pipeline import run_analysis, run_transcription
 from transcriber.application.runtime import Runtime
 from transcriber.bootstrap import get_runtime
@@ -15,13 +13,12 @@ from transcriber.config import get_settings
 log = logging.getLogger("worker")
 
 
-def loop(name: str, step: Callable[[Session, Runtime], bool], rt: Runtime, stop: threading.Event) -> None:
+def loop(name: str, step: Callable[[Runtime], bool], rt: Runtime, stop: threading.Event) -> None:
     """Repite `step` hasta que se pida parar. Un error (p. ej. la base de datos caída) no tumba el worker."""
     wait = get_settings().worker_poll_seconds
     while not stop.is_set():
         try:
-            with rt.session() as session:
-                busy = step(session, rt)
+            busy = step(rt)
         except Exception:
             log.exception("Error en el bucle de %s; se reintenta", name)
             busy = False

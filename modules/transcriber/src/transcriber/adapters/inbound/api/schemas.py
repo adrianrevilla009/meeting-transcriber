@@ -2,6 +2,8 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from transcriber.domain.models import AnalysisStatus, ChunkStatus, MeetingStatus
+
 
 class MeetingCreate(BaseModel):
     title: str = Field(default="", max_length=200)
@@ -14,8 +16,8 @@ class MeetingOut(BaseModel):
     id: int
     title: str
     project: str
-    status: str
-    analysis_status: str
+    status: MeetingStatus
+    analysis_status: AnalysisStatus
     analysis_error: str | None = None
     summary: str | None = None
     created_at: datetime
@@ -23,6 +25,8 @@ class MeetingOut(BaseModel):
 
 
 class MeetingProgress(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     chunks_total: int
     chunks_pending: int
     chunks_processing: int
@@ -48,7 +52,7 @@ class ChunkOut(BaseModel):
     meeting_id: int
     seq: int
     source: str
-    status: str
+    status: ChunkStatus
 
 
 class SegmentOut(BaseModel):

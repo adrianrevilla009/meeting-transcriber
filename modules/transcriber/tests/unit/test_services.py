@@ -9,7 +9,7 @@ from transcriber.adapters.inbound.api.deps import require_token
 from transcriber.adapters.outbound.storage.audio_fs import FsAudioStore
 from transcriber.adapters.outbound.transcription.fake import FakeTranscriber
 from transcriber.application.export import fmt_ts, render_markdown
-from transcriber.domain.models import Meeting, Segment
+from transcriber.domain.models import Meeting, MeetingStatus, Segment
 
 
 @pytest.mark.parametrize(("secs", "out"), [(0, "00:00:00"), (59.9, "00:00:59"), (61, "00:01:01"), (3725, "01:02:05")])
@@ -17,24 +17,24 @@ def test_fmt_ts(secs, out):
     assert fmt_ts(secs) == out
 
 
-def test_markdown_contains_summary_speakers_and_flags(session):
+WHEN = datetime(2026, 11, 13, 10, 30, tzinfo=UTC)
+
+
+def test_markdown_contains_summary_speakers_and_flags():
     m = Meeting(
+        id=1,
         title="Kickoff",
         project="pagos",
-        created_at=datetime(2026, 11, 13, 10, 30, tzinfo=UTC),
+        status=MeetingStatus.done,
+        created_at=WHEN,
         summary="Se acordó pagar con Bizum.\n- Entrega el 15 de diciembre",
     )
-    session.add(m)
-    session.flush()
-    session.add_all(
-        [
-            Segment(meeting_id=m.id, source="mic", start=0, end=4, text="Quiero pagar con Bizum."),
-            Segment(meeting_id=m.id, source="system", start=65, end=70, text="Se oyó fatal.", low_confidence=True),
-        ]
-    )
-    session.commit()
+    segments = [
+        Segment(id=1, meeting_id=1, source="mic", start=0, end=4, text="Quiero pagar con Bizum."),
+        Segment(id=2, meeting_id=1, source="system", start=65, end=70, text="Se oyó fatal.", low_confidence=True),
+    ]
 
-    md = render_markdown(session, m)
+    md = render_markdown(m, segments)
     assert md.startswith("# Kickoff")
     assert "- Proyecto: pagos" in md and "2026-11-13 10:30" in md
     assert "baja confianza): 1" in md
@@ -44,11 +44,9 @@ def test_markdown_contains_summary_speakers_and_flags(session):
     assert "`[00:01:05]` **Otros:** Se oyó fatal. `[?]`" in md
 
 
-def test_markdown_untitled_meeting_without_summary(session):
-    m = Meeting(title="", project="")
-    session.add(m)
-    session.commit()
-    md = render_markdown(session, m)
+def test_markdown_untitled_meeting_without_summary():
+    m = Meeting(id=9, title="", project="", status=MeetingStatus.done, created_at=WHEN)
+    md = render_markdown(m, [])
     assert md.startswith(f"# Reunión {m.id}")
     assert "## Resumen" not in md
 

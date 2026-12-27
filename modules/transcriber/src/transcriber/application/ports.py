@@ -1,9 +1,12 @@
 """Puertos: lo que el núcleo necesita del mundo exterior. Los adaptadores los implementan."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from transcriber.domain.models import AnalysisStatus, Chunk, Meeting, NewSegment, Progress, Segment
 from transcriber.domain.transcription import RawSegment
 
 
@@ -27,3 +30,100 @@ class AudioStorePort(Protocol):
 class LlmStatus:
     reachable: bool
     model_installed: bool
+
+
+class MeetingRepository(Protocol):
+    """Reuniones y su transcripción. Cada método es una operación completa (su propia transacción)."""
+
+    def create(self, title: str, project: str) -> Meeting: ...
+
+    def get(self, meeting_id: int) -> Meeting | None: ...
+
+    def list_all(self, project: str | None = None) -> list[Meeting]: ...
+
+    def progress(self, meeting_id: int) -> Progress: ...
+
+    def finish(self, meeting_id: int, at: datetime) -> None:
+        """Marca el fin de la grabación. Repetirlo no cambia nada."""
+
+    def delete(self, meeting_id: int) -> list[str]:
+        """Borra la reunión entera y devuelve los archivos de audio que quedaban."""
+        ...
+
+    def find_chunk(self, meeting_id: int, source: str, seq: int) -> Chunk | None: ...
+
+    def add_chunk(self, meeting_id: int, source: str, seq: int, offset_seconds: float, path: str) -> Chunk:
+        """Da de alta un trozo. Si a la vez llegó otra copia, devuelve la que ganó."""
+        ...
+
+    def transcript(self, meeting_id: int) -> list[Segment]:
+        """Toda la transcripción, por orden de tiempo."""
+        ...
+
+    def segments_after(self, meeting_id: int, after_id: int, limit: int) -> list[Segment]:
+        """Lo que se ha añadido después de `after_id`, por orden de llegada."""
+        ...
+
+    def search(self, query: str, limit: int) -> list[Segment]: ...
+
+    def queue_length(self) -> int:
+        """Trozos por transcribir, de todas las reuniones."""
+        ...
+
+
+@dataclass(frozen=True)
+class ChunkJob:
+    chunk: Chunk
+    owner: str  # quien tiene el arriendo; sin él no se guarda nada
+
+
+@dataclass(frozen=True)
+class SummaryJob:
+    meeting: Meeting
+    owner: str
+
+
+class JobQueue(Protocol):
+    """La cola de trabajo. Coger un trabajo es arrendarlo: si nadie lo renueva, otro puede cogerlo (ADR 0003)."""
+
+    def claim_chunk(self, now: datetime, abandoned_before: datetime, max_attempts: int) -> ChunkJob | None: ...
+
+    def renew_chunk(self, job: ChunkJob, now: datetime) -> None: ...
+
+    def complete_chunk(self, job: ChunkJob, segments: Sequence[NewSegment], now: datetime) -> bool:
+        """Guarda la transcripción del trozo. False si el arriendo ya era de otro: entonces no guarda nada."""
+        ...
+
+    def reject_chunk(self, job: ChunkJob, error: str, retry_at: datetime | None) -> None:
+        """Devuelve el trozo a la cola para `retry_at`, o lo da por fallido si no hay más intentos."""
+
+    def forget_audio(self, chunk_ids: Sequence[int]) -> None: ...
+
+    def audio_done_before(self, limit: datetime) -> list[Chunk]:
+        """Trozos transcritos antes de esa fecha que aún conservan su audio."""
+        ...
+
+    def close_transcribed(self) -> list[Meeting]:
+        """Da por transcritas las reuniones terminadas a las que no les queda ningún trozo."""
+        ...
+
+    def retry_failed(self, meeting_id: int) -> int:
+        """Vuelve a encolar los trozos fallidos que conservan su audio. Devuelve cuántos."""
+        ...
+
+    def request_summary(self, meeting_id: int) -> None:
+        """Pide un resumen nuevo. Si había uno en marcha pierde el arriendo y su resultado se descarta."""
+
+    def claim_summary(self, now: datetime, abandoned_before: datetime, max_attempts: int) -> SummaryJob | None: ...
+
+    def renew_summary(self, job: SummaryJob, now: datetime) -> None: ...
+
+    def complete_summary(
+        self, job: SummaryJob, status: AnalysisStatus, summary: str | None = None, error: str | None = None
+    ) -> Meeting | None:
+        """Guarda el resultado y devuelve la reunión, o None si el arriendo ya no valía."""
+        ...
+
+
+class AuditPort(Protocol):
+    def record(self, method: str, path: str, status: int, client: str) -> None: ...

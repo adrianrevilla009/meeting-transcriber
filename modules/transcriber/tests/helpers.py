@@ -16,9 +16,8 @@ def upload(client, mid, seq, text, offset=0.0, source="system"):
 def drain():
     """Ejecuta el worker hasta que no quede trabajo."""
     rt = get_runtime()
-    with rt.session() as s:
-        while run_once(s, rt):
-            pass
+    while run_once(rt):
+        pass
 
 
 def new_meeting(client, title="", project="") -> int:

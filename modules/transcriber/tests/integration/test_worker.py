@@ -6,9 +6,10 @@ from sqlalchemy import select
 
 from tests.helpers import drain, new_meeting, upload
 from transcriber.adapters.outbound.analysis.fake import FakeAnalyzer
+from transcriber.adapters.outbound.persistence.tables import ChunkRow, MeetingRow, SegmentRow
 from transcriber.application.pipeline import run_once
 from transcriber.bootstrap import get_runtime
-from transcriber.domain.models import Chunk, Meeting, Segment, utcnow
+from transcriber.domain.models import utcnow
 
 
 def test_meeting_waits_until_all_chunks_are_transcribed(client, session):
@@ -17,7 +18,7 @@ def test_meeting_waits_until_all_chunks_are_transcribed(client, session):
     upload(client, mid, 1, "dos", offset=45)
     client.post(f"/meetings/{mid}/finish")
 
-    assert run_once(session, get_runtime())  # procesa solo el primer trozo
+    assert run_once(get_runtime())  # procesa solo el primer trozo
     assert client.get(f"/meetings/{mid}").json()["status"] == "finished"
     drain()
     assert client.get(f"/meetings/{mid}").json()["status"] == "done"
@@ -53,7 +54,7 @@ def test_failed_transcription_keeps_audio_and_does_not_block_meeting(client, env
     client.post(f"/meetings/{mid}/finish")
     drain()
 
-    chunk = session.scalars(select(Chunk)).one()
+    chunk = session.scalars(select(ChunkRow)).one()
     assert chunk.status == "failed" and "GPU en llamas" in chunk.error
     assert chunk.path and (env / "audio").rglob("*.txt")  # el audio se conserva para reintentar
     assert client.get(f"/meetings/{mid}").json()["status"] == "done"
@@ -90,12 +91,12 @@ def test_retention_keeps_audio_then_purges_it(client, env, set_env, session):
     upload(client, mid, 0, "hola")
     client.post(f"/meetings/{mid}/finish")
     drain()
-    chunk = session.scalars(select(Chunk)).one()
+    chunk = session.scalars(select(ChunkRow)).one()
     assert chunk.path and any((env / "audio").rglob("*.txt"))  # aún dentro del plazo
 
     chunk.processed_at = utcnow() - timedelta(days=8)
     session.commit()
-    run_once(session, get_runtime())
+    run_once(get_runtime())
     session.refresh(chunk)
     assert chunk.path is None and not any((env / "audio").rglob("*.txt"))
 
@@ -140,16 +141,16 @@ def test_segments_store_confidence_metrics(client, session):
     mid = new_meeting(client)
     upload(client, mid, 0, "clara\n?dudosa")
     drain()
-    segs = session.scalars(select(Segment).order_by(Segment.start)).all()
+    segs = session.scalars(select(SegmentRow).order_by(SegmentRow.start)).all()
     assert [s.low_confidence for s in segs] == [False, True]
     assert all(s.avg_logprob is not None and s.no_speech_prob is not None for s in segs)
-    assert session.get(Meeting, mid).status == "recording"
+    assert session.get(MeetingRow, mid).status == "recording"
 
 
 def test_chunk_whose_audio_was_already_deleted_fails_cleanly(client, session):
     mid = new_meeting(client)
     upload(client, mid, 0, "hola")
-    chunk = session.scalars(select(Chunk)).one()
+    chunk = session.scalars(select(ChunkRow)).one()
     chunk.path = None
     session.commit()
     client.post(f"/meetings/{mid}/finish")
@@ -161,9 +162,7 @@ def test_chunk_whose_audio_was_already_deleted_fails_cleanly(client, session):
 
 def test_meeting_deleted_while_analysis_fails_does_not_crash_worker(client, monkeypatch):
     def delete_then_fail(self, window):
-        with get_runtime().session() as s:
-            s.delete(s.get(Meeting, mid))
-            s.commit()
+        get_runtime().meetings.delete(mid)
         raise RuntimeError("Ollama caído")
 
     monkeypatch.setattr(FakeAnalyzer, "summarize", delete_then_fail)

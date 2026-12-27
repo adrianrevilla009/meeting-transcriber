@@ -4,8 +4,7 @@ from alembic import context
 from sqlalchemy import Connection
 
 from transcriber.adapters.outbound.persistence.database import get_engine
-from transcriber.domain import models  # noqa: F401  (registra las tablas en Base.metadata)
-from transcriber.domain.base import Base
+from transcriber.adapters.outbound.persistence.tables import Base
 
 
 def run(connection: Connection) -> None:
