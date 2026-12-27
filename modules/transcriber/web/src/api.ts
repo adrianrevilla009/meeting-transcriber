@@ -81,6 +81,7 @@ export const api = {
     request<unknown>(`/meetings/${id}/chunks`, { method: "POST", body: form }),
   finish: (id: number) => post<Meeting>(`/meetings/${id}/finish`),
   reanalyze: (id: number) => post<Meeting>(`/meetings/${id}/analyze`),
+  retry: (id: number) => post<Meeting>(`/meetings/${id}/retry`),
   deleteMeeting: (id: number) => request<void>(`/meetings/${id}`, { method: "DELETE" }),
 
   segments: (id: number) => request<Segment[]>(`/meetings/${id}/transcript?format=json`),

@@ -113,6 +113,18 @@ describe("Meeting page", () => {
     expect(await screen.findByText(/2 fragmentos no se pudieron transcribir/)).toBeInTheDocument();
   });
 
+  it("retries the failed chunks of a meeting", async () => {
+    const routes: Record<string, unknown> = {
+      "GET /meetings/1/progress": progress({ chunks_failed: 2 }),
+      "POST /meetings/1/retry": meeting({ status: "finished" }),
+    };
+    const calls = setup({}, routes);
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: /Reintentar/ }));
+    expect(await screen.findByText("Reintentando la transcripción")).toBeInTheDocument();
+    expect(calls.some((c) => c.method === "POST" && c.path === "/meetings/1/retry")).toBe(true);
+  });
+
   it("offers to close a meeting left open by a closed browser", async () => {
     const calls = setup(
       { status: "recording", finished_at: null },

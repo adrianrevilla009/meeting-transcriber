@@ -19,6 +19,7 @@ describe("phaseOf", () => {
     [{ status: "recording" }, "recording"],
     [{ status: "finished" }, "transcribing"],
     [{ status: "done", analysis_status: "pending" }, "analyzing"],
+    [{ status: "done", analysis_status: "running" }, "analyzing"],
     [{ status: "done", analysis_status: "failed" }, "failed"],
     [{ status: "done", analysis_status: "done" }, "ready"],
     [{ status: "done", analysis_status: "skipped" }, "ready"],

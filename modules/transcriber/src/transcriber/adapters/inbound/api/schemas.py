@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class MeetingCreate(BaseModel):
-    title: str = ""
-    project: str = ""
+    title: str = Field(default="", max_length=200)
+    project: str = Field(default="", max_length=100)
 
 
 class MeetingOut(BaseModel):

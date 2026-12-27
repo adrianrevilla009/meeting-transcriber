@@ -13,6 +13,7 @@ import queue
 import tempfile
 import threading
 import time
+from itertools import count
 from pathlib import Path
 
 import numpy as np
@@ -52,7 +53,7 @@ class Uploader(threading.Thread):
                 seq, offset, source, path = self.q.get(timeout=1)
             except queue.Empty:
                 continue
-            for attempt in range(1, 6):
+            for attempt in count(1):  # sin límite: el servidor descarta los repetidos y el audio no se pierde
                 try:
                     with open(path, "rb") as fh:
                         r = requests.post(
@@ -66,6 +67,10 @@ class Uploader(threading.Thread):
                     path.unlink(missing_ok=True)  # subido: no dejamos audio en local
                     break
                 except requests.RequestException as exc:
+                    rejected = exc.response is not None and 400 <= exc.response.status_code < 500
+                    if rejected and exc.response.status_code not in (401, 408, 429):
+                        print(f"[uploader] el servidor rechazó el trozo ({exc}); queda en {path}")
+                        break
                     print(f"[uploader] intento {attempt} fallido ({exc}); el trozo queda en {path}")
                     time.sleep(min(2**attempt, 30))
 
@@ -128,12 +133,12 @@ def main() -> None:
     if not args.no_mic:
         mic = pa.get_default_input_device_info()
         threads.append(
-            threading.Thread(target=record_stream, args=(pa, mic, "mic", args.chunk_seconds, 0.0, uploader, stop))
+            threading.Thread(target=record_stream, args=(pa, mic, "mic", args.chunk_seconds, t0, uploader, stop))
         )
     if not args.no_system:
         loop = pa.get_default_wasapi_loopback()  # lo que suena por los altavoces/auriculares
         threads.append(
-            threading.Thread(target=record_stream, args=(pa, loop, "system", args.chunk_seconds, 0.0, uploader, stop))
+            threading.Thread(target=record_stream, args=(pa, loop, "system", args.chunk_seconds, t0, uploader, stop))
         )
     for t in threads:
         t.start()

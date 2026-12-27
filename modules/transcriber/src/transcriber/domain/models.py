@@ -1,7 +1,7 @@
 import enum
 from datetime import UTC, datetime
 
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from transcriber.domain.base import Base
@@ -33,8 +33,11 @@ class Meeting(Base):
     status: Mapped[MeetingStatus] = mapped_column(Enum(MeetingStatus), default=MeetingStatus.recording)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    analysis_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|done|failed|skipped
+    analysis_status: Mapped[str] = mapped_column(String(20), default="pending")  # pending|running|done|failed|skipped
     analysis_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    analysis_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    analysis_claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    analysis_claimed_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     chunks: Mapped[list["Chunk"]] = relationship(back_populates="meeting", cascade="all, delete-orphan")
@@ -45,6 +48,8 @@ class Chunk(Base):
     """Trozo de audio subido por el agente. El audio se borra tras transcribir."""
 
     __tablename__ = "chunks"
+    # Subir dos veces el mismo trozo (un reintento tras un corte) no debe duplicarlo.
+    __table_args__ = (Index("uq_chunks_meeting_source_seq", "meeting_id", "source", "seq", unique=True),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
     meeting_id: Mapped[int] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"), index=True)
@@ -56,6 +61,11 @@ class Chunk(Base):
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # Arriendo: quién lo procesa y su último latido. Si el worker muere, otro lo recoge al caducar.
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    available_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    claimed_by: Mapped[str | None] = mapped_column(String(32), nullable=True)
 
     meeting: Mapped[Meeting] = relationship(back_populates="chunks")
 

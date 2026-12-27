@@ -84,7 +84,7 @@ def processed(api):
         t0 = time.monotonic()
         while time.monotonic() - t0 < TIMEOUT_S:
             m = api.get(f"/meetings/{mid}").json()
-            if m["status"] == "done" and m["analysis_status"] != "pending":
+            if m["status"] == "done" and m["analysis_status"] not in ("pending", "running"):
                 break
             time.sleep(3)
         else:

@@ -7,6 +7,7 @@ dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
     "sqlalchemy>=2.0",
+    "alembic>=1.14",
     "pydantic-settings>=2.4",
     "python-multipart>=0.0.9",
     "psycopg[binary]>=3.2",
@@ -22,6 +23,9 @@ agent = ["PyAudioWPatch>=0.2.12", "numpy", "soundfile", "requests"]
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["transcriber*"]
+
+[tool.setuptools.package-data]
+"transcriber.adapters.outbound.persistence.migrations" = ["*.mako"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
