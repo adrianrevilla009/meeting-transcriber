@@ -15,6 +15,7 @@ from privacy_shield.adapters.inbound.api.schemas import (
     DeanonymizeIn,
     DeanonymizeOut,
     EntityOut,
+    MessageIn,
     MessageOut,
     ProviderOut,
 )
@@ -30,6 +31,7 @@ from privacy_shield.domain.errors import (
     ProviderNotConfigured,
     ProviderNotFound,
     SessionNotFound,
+    TemplateNotFound,
 )
 from privacy_shield.domain.messages import ChatChunk, ChatMessage, ChatRequest
 from privacy_shield.domain.session import SessionId
@@ -61,7 +63,7 @@ def deanonymize(body: DeanonymizeIn, rt: Runtime = Depends(get_runtime)) -> Dean
 @router.post("/v1/chat", response_model=ChatOut, dependencies=[Auth])
 async def chat(body: ChatIn, rt: Runtime = Depends(get_runtime)) -> ChatOut | StreamingResponse:
     request = ChatRequest(
-        messages=tuple(ChatMessage(m.role, m.content, m.name) for m in body.messages),
+        messages=tuple(_message(m, rt) for m in body.messages),
         model=body.model,
         temperature=body.temperature,
         max_tokens=body.max_tokens,
@@ -76,6 +78,14 @@ async def chat(body: ChatIn, rt: Runtime = Depends(get_runtime)) -> ChatOut | St
             headers={"X-Session-Id": prepared.session_id, "Cache-Control": "no-cache"},
         )
     return _chat_out(await rt.chat.complete(prepared))
+
+
+def _message(m: MessageIn, rt: Runtime) -> ChatMessage:
+    if m.template is None:
+        return ChatMessage(m.role, m.content, m.name)
+    if m.template not in rt.prompts:
+        raise TemplateNotFound(m.template)
+    return ChatMessage(m.role, rt.prompts[m.template], trusted=True)
 
 
 def _chat_out(result: ChatResult) -> ChatOut:
@@ -164,6 +174,10 @@ def create_app(rt: Runtime, *, api_token: str, debug_mapping: bool = False) -> F
     @app.exception_handler(SessionNotFound)
     async def _session(_: Request, exc: SessionNotFound) -> JSONResponse:
         return _error(404, "session_not_found")
+
+    @app.exception_handler(TemplateNotFound)
+    async def _no_template(_: Request, exc: TemplateNotFound) -> JSONResponse:
+        return _error(404, "template_not_found")
 
     @app.exception_handler(ProviderNotFound)
     async def _no_provider(_: Request, exc: ProviderNotFound) -> JSONResponse:

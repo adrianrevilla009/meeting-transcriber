@@ -8,7 +8,8 @@ from hypothesis import strategies as st
 
 from privacy_shield.adapters.outbound.detectors.regex_es import RegexDetector
 from privacy_shield.application.deanonymizer import Deanonymizer, StreamingDeanonymizer
-from privacy_shield.application.leak_guard import LeakGuard, contains_value, within_one_edit
+from privacy_shield.application.leak_guard import LeakGuard
+from privacy_shield.application.matching import contains_value, within_one_edit
 from privacy_shield.application.normalizer import NormalizingDetector, normalize
 from privacy_shield.application.ports import VaultPort
 from privacy_shield.application.pseudonymizer import Pseudonymizer
@@ -205,6 +206,29 @@ def test_edit_distance_helpers() -> None:
     assert within_one_edit("casas", "casa") and not within_one_edit("casa", "cosas") and not within_one_edit("ab", "ba")
     assert contains_value("hola marta garcia ok", "marta garcia")
     assert not contains_value("hola marta", "marta garcia")
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "expected"),
+    [
+        ("Responde", "Puede responder el jueves", "Puede [PERSONA_1] el jueves"),  # una letra más
+        ("Zoltrabek", "Lo dijo zoltrabec.", "Lo dijo [PERSONA_1]."),  # una letra distinta
+        ("Marta García", "Habla marta  garcia hoy", "Habla [PERSONA_1] hoy"),  # un espacio de más
+        ("Marta", "La carta y Marta", "La carta y [PERSONA_1]"),  # los valores cortos, solo exactos
+    ],
+)
+def test_the_sweep_covers_everything_the_guard_would_block(
+    vault: VaultPort, session: SessionId, value: str, text: str, expected: str
+) -> None:
+    vault.get_or_create_token(session, EntityType.PERSONA, value)
+    swept = Pseudonymizer(vault, Policy()).sweep(session, text)
+    assert swept == expected
+    _guard(vault).check(session, [swept])
+
+
+def test_guard_does_not_join_what_a_token_separates(vault: VaultPort, session: SessionId) -> None:
+    vault.get_or_create_token(session, EntityType.PERSONA, "Marta García")
+    _guard(vault).check(session, ["marta[EMAIL_1]garcia", "marta", "garcia"])
 
 
 # ------------------------------------------------------------------ normalizador de ASR

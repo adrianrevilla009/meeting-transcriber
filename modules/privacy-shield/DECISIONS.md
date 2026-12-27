@@ -31,3 +31,9 @@ Registro de decisiones tomadas donde la guía de arquitectura era ambigua o se d
     `local_only`. Fuera del alcance por ahora: front de demo y modo LLM local del generador de corpus.
 12. **Perfil `shield` en Docker Compose.** El servicio no arranca con `docker compose up` normal para no obligar a
     configurar tokens del módulo 2 al usar solo el transcriber.
+13. **Las instrucciones fijas son plantillas de privacy-shield, no texto de quien llama.** El NER tomaba «Responde»
+    (del propio prompt del asistente) por una persona y el leak guard bloqueaba todas las respuestas. Una marca
+    «confía en este mensaje» en la petición permitiría colar datos por error; un nombre de plantilla, no.
+14. **El barrido usa la misma búsqueda aproximada que el leak guard.** Una palabra a una letra de un valor conocido se
+    sustituye en lugar de bloquear la petición. Puede tapar alguna palabra de más, pero nada sale sin cubrir y el
+    guard sigue siendo la segunda barrera.

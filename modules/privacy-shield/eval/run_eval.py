@@ -26,7 +26,7 @@ from eval.generator.generate import (
 )
 from privacy_shield.adapters.outbound.audit.memory import NullAuditAdapter
 from privacy_shield.adapters.outbound.files.loaders import load_policy
-from privacy_shield.application.leak_guard import contains_value
+from privacy_shield.application.matching import contains_value
 from privacy_shield.application.ports import DetectorPort
 from privacy_shield.application.textnorm import fold
 from privacy_shield.bootstrap import build_detector, build_runtime
@@ -37,7 +37,12 @@ from privacy_shield.domain.policy import Policy, Strategy
 
 ROOT = Path(__file__).resolve().parent
 BASELINE = ROOT / "baseline.json"
-_WORD_TYPES = {EntityType.PERSONA.value, EntityType.ORGANIZACION.value, EntityType.UBICACION.value, EntityType.GLOSARIO.value}
+_WORD_TYPES = {
+    EntityType.PERSONA.value,
+    EntityType.ORGANIZACION.value,
+    EntityType.UBICACION.value,
+    EntityType.GLOSARIO.value,
+}
 _BLOCKING = {EntityType.TARJETA.value, EntityType.SECRETO.value}
 
 
@@ -55,7 +60,9 @@ def leaked(label: Labeled, anonymized: str) -> bool:
 
 
 def _effective(entities: list[DetectedEntity], policy: Policy) -> list[DetectedEntity]:
-    return [e for e in entities if e.score >= policy.min_score_for(e.type) and policy.strategy_for(e.type) != Strategy.ALLOW]
+    return [
+        e for e in entities if e.score >= policy.min_score_for(e.type) and policy.strategy_for(e.type) != Strategy.ALLOW
+    ]
 
 
 def percentile(values: list[float], q: float) -> float:
@@ -100,7 +107,11 @@ def evaluate(samples: list[Sample], *, ner: bool = True) -> dict[str, Any]:
         for d in detections:
             totals["detections"] += 1
             bump(per_type, d.type.value, "detections")
-            same_type = any(_overlap((d.start, d.end), (lab.start, lab.end)) > 0 for lab in sample.entities if lab.type == d.type.value)
+            same_type = any(
+                _overlap((d.start, d.end), (lab.start, lab.end)) > 0
+                for lab in sample.entities
+                if lab.type == d.type.value
+            )
             if not same_type:
                 bump(per_type, d.type.value, "false_positives")
             if not any(_overlap((d.start, d.end), span) > 0 for span in labels_all):
@@ -111,14 +122,23 @@ def evaluate(samples: list[Sample], *, ner: bool = True) -> dict[str, Any]:
             totals["blocked"] += 1
             if not any(lab.type in _BLOCKING for lab in sample.entities):
                 totals["unexpected_blocks"] += 1
-                failures.append({"scenario": sample.scenario, "kind": sample.kind, "type": "-", "value": "", "reason": "bloqueo inesperado"})
+                failures.append(
+                    {
+                        "scenario": sample.scenario,
+                        "kind": sample.kind,
+                        "type": "-",
+                        "value": "",
+                        "reason": "bloqueo inesperado",
+                    }
+                )
 
         for label in sample.entities:
             totals["labeled"] += 1
             bump(per_type, label.type, "labeled")
             bump(per_scenario, sample.scenario, "labeled")
             covered = any(
-                d.type.value == label.type and _overlap((d.start, d.end), (label.start, label.end)) * 2 >= (label.end - label.start)
+                d.type.value == label.type
+                and _overlap((d.start, d.end), (label.start, label.end)) * 2 >= (label.end - label.start)
                 for d in detections
             )
             bump(per_type, label.type, "detected" if covered else "missed")
@@ -129,7 +149,15 @@ def evaluate(samples: list[Sample], *, ner: bool = True) -> dict[str, Any]:
                 totals["leaked"] += 1
                 bump(per_type, label.type, "leaked")
                 bump(per_scenario, sample.scenario, "leaked")
-                failures.append({"scenario": sample.scenario, "kind": sample.kind, "type": label.type, "value": label.value, "reason": "fuga"})
+                failures.append(
+                    {
+                        "scenario": sample.scenario,
+                        "kind": sample.kind,
+                        "type": label.type,
+                        "value": label.value,
+                        "reason": "fuga",
+                    }
+                )
 
         reversible = replacements and all(r.strategy == Strategy.PSEUDONYMIZE for r in replacements)
         if status == "ok" and anonymized is not None and session is not None and reversible:
@@ -183,7 +211,9 @@ def render_markdown(report: dict[str, Any]) -> str:
     for name, row in sorted(report["per_scenario"].items()):
         lines.append(f"| {name} | {row.get('labeled', 0)} | {row.get('leaked', 0)} |")
     lines += ["", "## Fallos concretos (para ajustar glosario y reglas)", ""]
-    lines += [f"- [{f['scenario']}/{f['kind']}] {f['reason']} {f['type']}: `{f['value']}`" for f in report["failures"]] or ["- ninguno"]
+    lines += [
+        f"- [{f['scenario']}/{f['kind']}] {f['reason']} {f['type']}: `{f['value']}`" for f in report["failures"]
+    ] or ["- ninguno"]
     lines += ["", "## Sobre-redacción (detecciones que no eran sensibles)", ""]
     lines += [f"- [{o['scenario']}] {o['type']}: `{o['text']}`" for o in report["over_redactions"]] or ["- ninguna"]
     return "\n".join(lines) + "\n"
@@ -215,7 +245,8 @@ def main(argv: list[str] | None = None) -> int:
     sys.stdout.write(markdown)
     if args.write_baseline:
         BASELINE.write_text(
-            json.dumps({"leak_rate": report["leak_rate"], "ner": report["ner"], "samples": report["samples"]}, indent=2) + "\n",
+            json.dumps({"leak_rate": report["leak_rate"], "ner": report["ner"], "samples": report["samples"]}, indent=2)
+            + "\n",
             encoding="utf-8",
         )
     return 0

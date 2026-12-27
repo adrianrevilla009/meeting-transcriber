@@ -74,7 +74,9 @@ SSE_OK = (
 
 
 def shield(handler: Handler, **kwargs: str) -> ShieldAnswerGenerator:
-    return ShieldAnswerGenerator("http://privacy-shield:8100", "shield-token", client=client("privacy-shield", handler), **kwargs)
+    return ShieldAnswerGenerator(
+        "http://privacy-shield:8100", "shield-token", client=client("privacy-shield", handler), **kwargs
+    )
 
 
 async def collect(generator: ShieldAnswerGenerator) -> list[str]:
@@ -86,7 +88,8 @@ async def test_shield_streams_the_answer_through_chat() -> None:
         assert request.url.path == "/v1/chat" and request.headers["authorization"] == "Bearer shield-token"
         body = json.loads(request.content)
         assert body["stream"] is True and body["session_id"] == "rta-5"
-        assert body["messages"][0]["role"] == "system" and body["messages"][1]["role"] == "user"
+        assert body["messages"][0] == {"role": "system", "template": "live-assistant"}  # sin texto: no lleva datos
+        assert [m["role"] for m in body["messages"]] == ["system", "user"]
         assert "Otros: hola" in body["messages"][1]["content"] and "¿Qué opinas?" in body["messages"][1]["content"]
         assert "provider" not in body and "model" not in body
         return httpx.Response(200, text=SSE_OK, headers={"content-type": "text/event-stream"})
@@ -98,7 +101,8 @@ async def test_shield_passes_provider_model_and_profile() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
         assert body["provider"] == "anthropic" and body["model"] == "claude-x"
-        assert "Soy el CTO" in body["messages"][0]["content"]
+        assert body["messages"][0] == {"role": "system", "template": "live-assistant"}
+        assert "Soy el CTO" in body["messages"][1]["content"]  # el perfil sí pasa por el filtro
         return httpx.Response(200, text=SSE_OK)
 
     generator = shield(handler, provider="anthropic", model="claude-x", profile="Soy el CTO")
@@ -143,14 +147,18 @@ async def test_shield_network_failures_and_egress() -> None:
     with pytest.raises(ShieldUnavailable) as err:
         await collect(shield(boom))
     assert err.value.code == "shield_unavailable"
-    evil = ShieldAnswerGenerator("http://api.openai.com", "t", client=client("privacy-shield", lambda r: httpx.Response(200)))
+    evil = ShieldAnswerGenerator(
+        "http://api.openai.com", "t", client=client("privacy-shield", lambda r: httpx.Response(200))
+    )
     with pytest.raises(ShieldUnavailable):  # el asistente no puede hablar con ningún LLM directamente
         await collect(evil)
 
 
 # ------------------------------------------------------------------ clasificador local
 def classifier(handler: Handler, names: tuple[str, ...] = ()) -> OllamaQuestionClassifier:
-    return OllamaQuestionClassifier("http://localhost:11434", "qwen-test", user_names=names, client=client("localhost", handler))
+    return OllamaQuestionClassifier(
+        "http://localhost:11434", "qwen-test", user_names=names, client=client("localhost", handler)
+    )
 
 
 async def test_classifier_parses_the_verdict() -> None:

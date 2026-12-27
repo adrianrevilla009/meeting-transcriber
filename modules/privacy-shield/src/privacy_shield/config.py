@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     names_enabled: bool = True
     glossary_path: Path | None = Path("config/glossary.yaml")
     policy_path: Path | None = Path("config/policy.yaml")
+    prompts_path: Path | None = Path("config/prompts")  # instrucciones fijas que se piden por nombre
 
     # Vault de sesión
     vault: str = "memory"  # memory | sqlite

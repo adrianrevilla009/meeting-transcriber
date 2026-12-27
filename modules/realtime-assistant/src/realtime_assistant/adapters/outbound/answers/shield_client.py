@@ -8,12 +8,9 @@ import httpx
 from realtime_assistant.adapters.outbound.http_egress import EgressBlocked, make_client
 from realtime_assistant.domain.errors import ShieldBlocked, ShieldUnavailable
 
-SYSTEM_PROMPT = """Eres un asistente discreto que ayuda al usuario durante una reunión en directo.
-Recibirás las últimas líneas de la conversación ("Yo" es el usuario, "Otros" son los demás) y una pregunta que
-alguien ha hecho. Responde en español, en 2 a 4 frases, con lo que el usuario podría decir ahora mismo.
-Reglas: usa solo lo que consta en la conversación o conocimiento general fiable; si no hay base suficiente, dilo
-y sugiere qué preguntar o comprobar. Los textos entre corchetes como [PERSONA_1] son datos protegidos: úsalos tal
-cual, sin inventarlos ni cambiarlos."""
+# Las instrucciones fijas viven en privacy-shield (config/prompts/live-assistant.txt) y se piden por su nombre: son
+# públicas y no pasan por el detector, que confundía sus palabras con nombres propios y bloqueaba la respuesta.
+PROMPT_TEMPLATE = "live-assistant"
 
 
 class ShieldAnswerGenerator:
@@ -36,17 +33,18 @@ class ShieldAnswerGenerator:
         self._client = make_client(self._base_url, client, timeout)
 
     def _body(self, meeting_id: int, question: str, context: str) -> dict[str, object]:
-        system = SYSTEM_PROMPT + (f"\nContexto sobre el usuario: {self._profile}" if self._profile else "")
+        messages = [{"role": "system", "template": PROMPT_TEMPLATE}]
+        if self._profile:  # dato personal: va aparte para que se pseudonimice
+            messages.append({"role": "system", "content": f"Contexto sobre el usuario: {self._profile}"})
+        user = f"Conversación reciente:\n{context}\n\nPregunta a responder: {question}"
+        messages.append({"role": "user", "content": user})
         body: dict[str, object] = {
             # Misma sesión para toda la reunión: el mismo dato lleva el mismo token en todas las consultas.
             "session_id": f"rta-{meeting_id}",
             "stream": True,
             "temperature": 0.3,
             "max_tokens": 400,
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": f"Conversación reciente:\n{context}\n\nPregunta a responder: {question}"},
-            ],
+            "messages": messages,
         }
         if self._provider:
             body["provider"] = self._provider

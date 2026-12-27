@@ -13,7 +13,7 @@ from privacy_shield.adapters.outbound.detectors.names import NameListDetector
 from privacy_shield.adapters.outbound.detectors.org_patterns import OrgPatternDetector
 from privacy_shield.adapters.outbound.detectors.regex_es import RegexDetector
 from privacy_shield.adapters.outbound.detectors.spacy_ner import SpacyNerDetector
-from privacy_shield.adapters.outbound.files.loaders import load_glossary, load_policy
+from privacy_shield.adapters.outbound.files.loaders import load_glossary, load_policy, load_prompts
 from privacy_shield.adapters.outbound.llm.anthropic_adapter import AnthropicAdapter
 from privacy_shield.adapters.outbound.llm.ollama_adapter import OllamaAdapter
 from privacy_shield.adapters.outbound.llm.openai_adapter import OpenAIAdapter
@@ -117,4 +117,5 @@ def build_runtime(
         registry=registry,
         clock=clock,
         health=health,
+        prompts=load_prompts(settings.prompts_path),
     )
