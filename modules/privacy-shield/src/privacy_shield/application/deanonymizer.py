@@ -59,14 +59,17 @@ class StreamingDeanonymizer:
         self._d = deanonymizer
         self._session = session
         self._buf = ""
+        self._inside_word = False  # ¿lo último emitido fue una letra? Entonces "PERSONA_1" es el final de otra palabra
         self.unknown_tokens = 0
 
     def _convert(self, text: str) -> str:
         if not text:
             return ""
-        result = self._d.deanonymize(self._session, text)
+        glue = "_" if self._inside_word else ""
+        self._inside_word = text[-1].isalnum() or text[-1] == "_"
+        result = self._d.deanonymize(self._session, glue + text)
         self.unknown_tokens += result.unknown_tokens
-        return result.text
+        return result.text[len(glue) :]
 
     def feed(self, chunk: str) -> str:
         self._buf += chunk
@@ -88,7 +91,7 @@ class StreamingDeanonymizer:
                 self._buf = self._buf[j + 1 :]
                 continue
             if j != -1 or len(self._buf) >= MAX_TOKEN_LEN:
-                out.append("[")  # no es un token: se vuelca el corchete y se sigue
+                out.append(self._convert("["))  # no es un token: se vuelca el corchete y se sigue
                 self._buf = self._buf[1:]
                 continue
             break  # token posiblemente incompleto: esperar más datos

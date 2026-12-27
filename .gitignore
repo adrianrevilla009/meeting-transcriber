@@ -21,3 +21,6 @@ modules/privacy-shield/eval/reports/*.md
 modules/privacy-shield/eval/reports/*.json
 .mypy_cache/
 .ruff_cache/
+# pruebas de mutación
+mutants/
+mutants.log

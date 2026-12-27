@@ -67,8 +67,8 @@ que reciben `session` y `rt`, sin estado global.
   configuración, y nada sensible en logs.
 - **Una variable de entorno por ajuste** con prefijo del módulo (`MT_*` en el transcriber, `ANON_*` en
   privacy-shield). Se documentan en el README del módulo y en `.env.example`.
-- **CI en GitHub** (no se ejecuta en local): lint (`ruff`), tipos (`mypy`), arquitectura (`lint-imports`),
-  seguridad (`bandit`), tests y construcción de imagen por módulo.
+- **Un solo control de calidad**: `make gate`, igual en local y en el CI (lint, formato, tipos, arquitectura, seguridad,
+  tests con cobertura mínima). Ver [ADR 0002](adr/0002-un-solo-control-de-calidad.md).
 - **E2E del sistema completo** (`e2e/`): los tres módulos en Docker con transcriptor y LLM falsos; comprueba
   el cableado real, que no sale ningún dato personal y el aislamiento de red. Ver `e2e/README.md`.
 - **Código compartido**: no hay librería común todavía. Si dos módulos necesitan lo mismo, se duplica hasta que

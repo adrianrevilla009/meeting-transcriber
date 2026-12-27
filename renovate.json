@@ -1,0 +1,43 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Actualizaciones agrupadas, los lunes. Las mismas comprobaciones deciden si se unen (ADR 0002).",
+  "extends": ["config:recommended", ":semanticCommits", "helpers:pinGitHubActionDigests", "docker:pinDigests"],
+  "timezone": "Europe/Madrid",
+  "schedule": ["before 7am on monday"],
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "prConcurrentLimit": 4,
+  "automerge": false,
+  "semanticCommitType": "build",
+  "semanticCommitScope": "deps",
+  "lockFileMaintenance": { "enabled": true },
+  "vulnerabilityAlerts": { "enabled": true, "minimumReleaseAge": null },
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Herramientas de los scripts",
+      "managerFilePatterns": ["/^scripts/.+\\.sh$/"],
+      "matchStrings": ["# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+=(?<currentValue>\\S+)"]
+    },
+    {
+      "customType": "regex",
+      "description": "uv en el CI",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/"],
+      "matchStrings": ["UV_VERSION: \"(?<currentValue>[^\"]+)\""],
+      "datasourceTemplate": "pypi",
+      "depNameTemplate": "uv"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "La mayoría de registros de imágenes no publica la fecha; sin esto esperarían siempre",
+      "matchDatasources": ["docker"],
+      "minimumReleaseAgeBehaviour": "timestamp-optional"
+    },
+    { "description": "spaCy y su modelo van juntos", "matchPackageNames": ["spacy"], "enabled": false },
+    { "matchManagers": ["pep621"], "matchUpdateTypes": ["minor", "patch"], "groupName": "python" },
+    { "matchManagers": ["npm"], "matchUpdateTypes": ["minor", "patch"], "groupName": "web" },
+    { "matchManagers": ["github-actions"], "groupName": "acciones de github" },
+    { "matchManagers": ["dockerfile", "docker-compose"], "matchUpdateTypes": ["minor", "patch", "digest"], "groupName": "imágenes" }
+  ]
+}
