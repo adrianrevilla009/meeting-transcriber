@@ -1,13 +1,15 @@
 """Adaptador de persistencia: motor y sesiones de SQLAlchemy (Postgres en producción, SQLite en tests)."""
 
 from pathlib import Path
+from typing import Any
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import Connection, Engine, create_engine, inspect, text
+from sqlalchemy import Connection, Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from transcriber.config import get_settings
+from transcriber.domain.text import fold
 
 _MIGRATION_LOCK = 7_020_417  # clave cualquiera, fija, del cerrojo de PostgreSQL
 
@@ -21,8 +23,14 @@ def get_engine() -> Engine:
         url = get_settings().database_url
         kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
         _engine = create_engine(url, pool_pre_ping=True, **kwargs)
+        if _engine.dialect.name == "sqlite":
+            event.listen(_engine, "connect", _sqlite_functions)
         _SessionLocal = sessionmaker(bind=_engine, expire_on_commit=False)
     return _engine
+
+
+def _sqlite_functions(connection: Any, _: object) -> None:
+    connection.create_function("mt_fold", 1, fold, deterministic=True)  # en PostgreSQL la crea una migración
 
 
 def new_session() -> Session:

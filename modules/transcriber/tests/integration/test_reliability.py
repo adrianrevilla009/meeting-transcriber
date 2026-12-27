@@ -298,6 +298,8 @@ def test_migrations_produce_the_schema_of_the_models(env):
     engine = database.get_engine()
     migrated = _schema(engine)
     expected = {t.name: ({c.name for c in t.columns}, {i.name for i in t.indexes}) for t in Base.metadata.sorted_tables}
+    if engine.dialect.name == "postgresql":  # los de búsqueda usan funciones propias: solo existen como migración
+        expected["segments"][1].update({"ix_segments_words", "ix_segments_fragments"})
     assert migrated == expected
 
 

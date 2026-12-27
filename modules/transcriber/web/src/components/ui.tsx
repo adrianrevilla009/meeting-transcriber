@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import { PHASE_LABEL, type Phase } from "../format";
+import { matches } from "../text";
 
 export function StatusPill({ phase }: { phase: Phase }) {
   return (
@@ -67,11 +68,14 @@ export function ProgressBar({ value, indeterminate }: { value: number; indetermi
   );
 }
 
-export function highlight(text: string, needle: string) {
-  if (!needle) return text;
-  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const parts = text.split(new RegExp(`(${escaped})`, "gi"));
-  return parts.map((p, i) =>
-    p.toLowerCase() === needle.toLowerCase() ? <mark key={i}>{p}</mark> : <span key={i}>{p}</span>,
-  );
+export function highlight(text: string, query: string) {
+  if (!query) return text;
+  const parts: ReactNode[] = [];
+  const shown = text.normalize("NFC");
+  let at = 0;
+  for (const [start, end] of matches(shown, query)) {
+    parts.push(shown.slice(at, start), <mark key={start}>{shown.slice(start, end)}</mark>);
+    at = end;
+  }
+  return [...parts, shown.slice(at)];
 }

@@ -19,10 +19,12 @@ class Settings(BaseSettings):
 
     # Transcripción
     transcriber: str = "faster-whisper"  # "faster-whisper" | "fake"
-    whisper_model: str = "small"  # small/medium en CPU; large-v3 si hay GPU
+    whisper_model: str = "small"  # small/medium/turbo en CPU; large-v3 si hay GPU
     whisper_device: str = "cpu"
     whisper_compute_type: str = "int8"
     whisper_beam_size: int = 5  # más alto = algo más preciso y más lento (1 = voraz)
+    whisper_threads: int = 0  # núcleos por transcripción (0 = los que elija la biblioteca)
+    whisper_batch_size: int = 0  # trozos de voz a la vez: más rápido con más memoria (0 = de uno en uno)
     whisper_language: str = "es"
     whisper_models_dir: Path = Path("./data/models")
     glossary: str = ""  # términos separados por coma; va al initial_prompt

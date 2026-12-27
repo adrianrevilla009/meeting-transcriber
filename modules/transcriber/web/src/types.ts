@@ -5,11 +5,13 @@ import type { components as Transcriber } from "./contracts/transcriber";
 type Schemas = Transcriber["schemas"];
 
 export type Meeting = Schemas["MeetingOut"];
+/** Lo que trae la lista de reuniones: sin el resumen. */
+export type MeetingItem = Schemas["MeetingItem"];
 export type MeetingStatus = Schemas["MeetingStatus"];
 export type AnalysisStatus = Schemas["AnalysisStatus"];
 export type Progress = Schemas["MeetingProgress"];
 export type Segment = Schemas["SegmentOut"];
-export type SearchHit = Schemas["SearchHit"];
+export type SearchHit = Schemas["SearchHitOut"];
 export type SystemInfo = Schemas["SystemInfo"];
 
 // ---------- Asistente en vivo (módulo 3) ----------

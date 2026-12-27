@@ -19,11 +19,13 @@ import {
 } from "lucide-react";
 import { assistant } from "../assistantApi";
 import { api } from "../api";
+import { fold } from "../text";
 import { downloadText, fmtDate, fmtDuration, fmtTs, meetingTitle, phaseOf, slug, SPEAKER, type Phase } from "../format";
 import type { Meeting as MeetingT, Progress, Segment } from "../types";
 import { ConfirmButton, Empty, highlight, ProgressBar, ProjectTag, Spinner, StatusPill } from "../components/ui";
 import { AssistantPanel } from "../components/AssistantPanel";
 import { useToast } from "../components/Toasts";
+import { useTranscript } from "../hooks/useTranscript";
 import { useRecorder } from "../recorder/RecorderContext";
 
 function Stepper({ phase, progress }: { phase: Phase; progress?: Progress }) {
@@ -84,9 +86,9 @@ function Transcript({ segments, phase, focus }: { segments: Segment[]; phase: Ph
     }
   }, [focus, segments.length]);
 
-  const needle = q.trim().toLowerCase();
+  const needle = fold(q.trim());
   const visible = segments.filter(
-    (s) => (!onlyDoubtful || s.low_confidence) && (!needle || s.text.toLowerCase().includes(needle)),
+    (s) => (!onlyDoubtful || s.low_confidence) && (!needle || fold(s.text).includes(needle)),
   );
   const doubtful = segments.filter((s) => s.low_confidence).length;
 
@@ -256,12 +258,7 @@ export function Meeting() {
     enabled: !!m,
     refetchInterval: live ? 2500 : false,
   });
-  const segmentsQ = useQuery({
-    queryKey: ["segments", id],
-    queryFn: () => api.segments(id),
-    enabled: !!m,
-    refetchInterval: phase === "recording" || phase === "transcribing" ? 4000 : false,
-  });
+  const segmentsQ = useTranscript(id, { enabled: !!m, live: phase === "recording" || phase === "transcribing" });
 
   // Al cambiar de fase, refresca lo que depende de ella.
   useEffect(() => {

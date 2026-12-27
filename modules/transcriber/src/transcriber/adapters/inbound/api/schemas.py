@@ -1,9 +1,9 @@
 from datetime import datetime
-from typing import Literal
+from typing import Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from transcriber.domain.models import AnalysisStatus, ChunkStatus, MeetingStatus, QuestionOrigin
+from transcriber.domain.models import AnalysisStatus, ChunkStatus, MeetingStatus, QuestionOrigin, SearchHit
 
 Source = Literal["mic", "system", "mix"]
 
@@ -13,7 +13,7 @@ class MeetingCreate(BaseModel):
     project: str = Field(default="", max_length=100)
 
 
-class MeetingOut(BaseModel):
+class MeetingItem(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
@@ -21,10 +21,13 @@ class MeetingOut(BaseModel):
     project: str
     status: MeetingStatus
     analysis_status: AnalysisStatus
-    analysis_error: str | None
-    summary: str | None
     created_at: datetime
     finished_at: datetime | None
+
+
+class MeetingOut(MeetingItem):
+    analysis_error: str | None
+    summary: str | None
 
 
 class MeetingProgress(BaseModel):
@@ -87,8 +90,25 @@ class QuestionOut(BaseModel):
     answer: str | None
 
 
-class SearchHit(BaseModel):
+class SearchHitOut(BaseModel):
     meeting_id: int
+    meeting_title: str
+    meeting_date: datetime
+    project: str
     segment_id: int
+    source: Source
     start: float
     text: str
+
+    @classmethod
+    def of(cls, hit: SearchHit) -> "SearchHitOut":
+        return cls(
+            meeting_id=hit.meeting.id,
+            meeting_title=hit.meeting.title,
+            meeting_date=hit.meeting.created_at,
+            project=hit.meeting.project,
+            segment_id=hit.segment.id,
+            source=cast(Source, hit.segment.source),
+            start=hit.segment.start,
+            text=hit.segment.text,
+        )

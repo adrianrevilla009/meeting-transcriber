@@ -5,7 +5,20 @@ from collections.abc import Callable, Sequence
 from datetime import datetime
 from typing import Any, cast
 
-from sqlalchemy import ColumnElement, CursorResult, Update, and_, delete, exists, func, or_, select, update
+from sqlalchemy import (
+    ColumnElement,
+    CursorResult,
+    Update,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    literal_column,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
@@ -21,8 +34,11 @@ from transcriber.domain.models import (
     NewSegment,
     Progress,
     Question,
+    SearchFilter,
+    SearchHit,
     Segment,
 )
+from transcriber.domain.text import fold
 
 NewSession = Callable[[], Session]
 _OPEN = (ChunkStatus.pending, ChunkStatus.processing)
@@ -34,6 +50,16 @@ def _changed(session: Session, statement: Update) -> bool:
 
 def _abandoned(claimed_at: InstrumentedAttribute[datetime | None], before: datetime) -> ColumnElement[bool]:
     return or_(claimed_at.is_(None), claimed_at < before)
+
+
+def _matches(query: str, dialect: str) -> ColumnElement[bool]:
+    folded = func.mt_fold(SegmentRow.text)
+    fragment = folded.contains(fold(query), autoescape=True)
+    if dialect != "postgresql":
+        return or_(fragment, and_(*(folded.contains(word, autoescape=True) for word in fold(query).split())))
+    language: ColumnElement[Any] = literal_column("'mt_es'::regconfig")
+    words = func.to_tsvector(language, SegmentRow.text).op("@@")(func.websearch_to_tsquery(language, query))
+    return or_(words, fragment)
 
 
 class SqlMeetings:
@@ -124,11 +150,21 @@ class SqlMeetings:
         with self._new_session() as s:
             return [row.to_domain() for row in s.scalars(query.order_by(SegmentRow.id).limit(limit))]
 
-    def search(self, query: str, limit: int) -> list[Segment]:
-        found = select(SegmentRow).where(SegmentRow.text.ilike(f"%{query}%"))
+    def search(self, query: str, where: SearchFilter, limit: int) -> list[SearchHit]:
         with self._new_session() as s:
-            rows = s.scalars(found.order_by(SegmentRow.meeting_id.desc(), SegmentRow.start).limit(limit))
-            return [row.to_domain() for row in rows]
+            found = (
+                select(SegmentRow, MeetingRow)
+                .join(MeetingRow, MeetingRow.id == SegmentRow.meeting_id)
+                .where(_matches(query, s.get_bind().dialect.name))
+            )
+            if where.project:
+                found = found.where(MeetingRow.project == where.project)
+            if where.since:
+                found = found.where(MeetingRow.created_at >= where.since)
+            if where.until:
+                found = found.where(MeetingRow.created_at < where.until)
+            rows = s.execute(found.order_by(SegmentRow.meeting_id.desc(), SegmentRow.start).limit(limit))
+            return [SearchHit(row[0].to_domain(), row[1].to_domain()) for row in rows]
 
     def questions(self, meeting_id: int) -> list[Question]:
         query = select(QuestionRow).where(QuestionRow.meeting_id == meeting_id).order_by(QuestionRow.id)
@@ -164,9 +200,18 @@ class SqlJobs:
             or_(ChunkRow.available_at.is_(None), ChunkRow.available_at <= now),
         )
         abandoned = and_(ChunkRow.status == ChunkStatus.processing, _abandoned(ChunkRow.claimed_at, abandoned_before))
-        query = select(ChunkRow).where(or_(waiting, abandoned)).order_by(ChunkRow.id).limit(1)
+        # Lo que se está grabando ahora va por delante de lo atrasado: alguien lo está leyendo en directo.
+        live = case((MeetingRow.status == MeetingStatus.recording, 0), else_=1)
+        query = (
+            select(ChunkRow)
+            .join(MeetingRow, MeetingRow.id == ChunkRow.meeting_id)
+            .where(or_(waiting, abandoned))
+            .order_by(live, ChunkRow.id)
+            .limit(1)
+            .with_for_update(skip_locked=True, of=ChunkRow)
+        )
         with self._new_session() as s:
-            while row := s.scalars(query.with_for_update(skip_locked=True)).first():
+            while row := s.scalars(query).first():
                 if row.attempts >= max_attempts:  # tumba al worker una y otra vez: no se insiste más
                     row.status = ChunkStatus.failed
                     row.error = "El proceso se interrumpió varias veces con este trozo"

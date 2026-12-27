@@ -1,5 +1,8 @@
 """Contrato HTTP de la API: validaciones, códigos de estado, auditoría y endpoints del frontal."""
 
+import os
+from datetime import UTC, datetime
+
 import httpx
 import pytest
 from sqlalchemy import select
@@ -8,7 +11,7 @@ from tests.helpers import drain, new_meeting, upload
 from transcriber.adapters.inbound.api import app as api_app
 from transcriber.adapters.outbound.analysis import ollama as ollama_adapter
 from transcriber.adapters.outbound.analysis.fake import FakeAnalyzer
-from transcriber.adapters.outbound.persistence.tables import AuditRow, ChunkRow
+from transcriber.adapters.outbound.persistence.tables import AuditRow, ChunkRow, MeetingRow
 
 PROTECTED = [
     ("get", "/meetings"),
@@ -150,7 +153,50 @@ def test_summary_is_exposed_on_the_meeting(client):
     drain()
     m = client.get(f"/meetings/{mid}").json()
     assert m["analysis_status"] == "done" and m["summary"] == "El cliente exige pago con tarjeta."
-    assert client.get("/meetings", params={"project": "pagos"}).json()[0]["summary"] == m["summary"]
+    listed = client.get("/meetings", params={"project": "pagos"}).json()[0]
+    assert listed["id"] == mid and "summary" not in listed  # la lista se pide cada pocos segundos: va ligera
+
+
+def test_search_finds_words_whatever_their_accents_and_order(client):
+    mid = new_meeting(client, title="Kickoff", project="pagos")
+    upload(client, mid, 0, "La reunión del código BZ-100 es el jueves\nAl 100% de acuerdo", offset=30, source="mic")
+    drain()
+
+    def found(q, **where):
+        return [h["text"] for h in client.get("/search", params={"q": q, **where}).json()]
+
+    first = "La reunión del código BZ-100 es el jueves"
+    for q in ("reunion", "REUNIÓN", "codigo", "jueves reunión", "BZ-100", "euni"):
+        assert found(q) == [first], q
+    assert found("100%") == ["Al 100% de acuerdo"]  # el % se busca tal cual
+    hit = client.get("/search", params={"q": "reunion"}).json()[0]
+    assert hit["meeting_title"] == "Kickoff" and hit["project"] == "pagos" and hit["source"] == "mic"
+    assert hit["start"] == 30 and hit["meeting_date"]
+
+
+@pytest.mark.skipif(not os.environ.get("MT_TEST_DATABASE_URL"), reason="las formas de la palabra las conoce PostgreSQL")
+def test_search_finds_other_forms_of_the_word(client):
+    mid = new_meeting(client)
+    upload(client, mid, 0, "Entregaremos los informes el viernes")
+    drain()
+    assert client.get("/search", params={"q": "informe entregar"}).json()
+
+
+def test_search_can_be_narrowed_by_project_and_date(client, session):
+    old, new = new_meeting(client, project="web"), new_meeting(client, project="pagos")
+    for mid in (old, new):
+        upload(client, mid, 0, "hablamos del presupuesto")
+    drain()
+    session.get(MeetingRow, old).created_at = datetime(2025, 1, 10, tzinfo=UTC)
+    session.commit()
+
+    def ids(**where):
+        return [h["meeting_id"] for h in client.get("/search", params={"q": "presupuesto", **where}).json()]
+
+    assert ids() == [new, old]
+    assert ids(project="web") == [old] and ids(project="nada") == []
+    assert ids(since="2025-06-01T00:00:00Z") == [new]
+    assert ids(since="2025-01-10T00:00:00Z", until="2025-01-11T00:00:00Z") == [old]
 
 
 def test_segments_can_be_fetched_incrementally(client):
