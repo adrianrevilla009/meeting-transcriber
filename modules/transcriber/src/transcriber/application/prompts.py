@@ -16,7 +16,7 @@ dato relevante (cifras, fechas, nombres, acuerdos, tareas, dudas). No inventes n
 Escribe en español, con párrafos breves y listas con "- " cuando ayude. Sin encabezados, introducción ni despedida."""
 
 EXTRACT_PROMPT = """Extraes de la transcripción de una reunión sus tareas, decisiones y fechas importantes.
-Cada línea empieza por quién habla: "Yo" u "Otros".
+Cada línea empieza por quién habla: "Yo", "Otros" o el nombre de la persona.
 Reglas estrictas:
 - kind: "task" (algo que alguien tiene que hacer), "decision" (algo que se acordó) o "date" (una entrega, cita o plazo).
 - text: una frase corta y clara en español que se entienda sola.

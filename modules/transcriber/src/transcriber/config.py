@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     whisper_models_dir: Path = Path("./data/models")
     glossary: str = ""  # términos separados por coma; va al initial_prompt
 
+    speakers: bool = True  # distinguir quién habla en el audio del ordenador (modelos: make models)
+
     # Umbrales de fiabilidad: por debajo se marca el segmento con [?]
     min_avg_logprob: float = -0.8
     max_no_speech_prob: float = 0.6

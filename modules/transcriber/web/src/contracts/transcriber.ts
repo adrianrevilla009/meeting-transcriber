@@ -278,6 +278,46 @@ export interface paths {
     patch: operations["correct_line_meetings__meeting_id__segments__segment_id__patch"];
     trace?: never;
   };
+  "/meetings/{meeting_id}/speakers": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Speakers
+     * @description Las voces distintas que se oyen en el audio del ordenador, por orden de aparición.
+     */
+    get: operations["list_speakers_meetings__meeting_id__speakers_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meetings/{meeting_id}/speakers/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Name Speaker
+     * @description Pone nombre a una voz. Un nombre vacío se lo quita.
+     */
+    put: operations["name_speaker_meetings__meeting_id__speakers__number__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/meetings/{meeting_id}/transcript": {
     parameters: {
       query?: never;
@@ -567,7 +607,7 @@ export interface components {
     /** SegmentOut */
     SegmentOut: {
       /** Avg Logprob */
-      avg_logprob: number | null;
+      avg_logprob?: number | null;
       /** End */
       end: number;
       /** Id */
@@ -575,16 +615,30 @@ export interface components {
       /** Low Confidence */
       low_confidence: boolean;
       /** Original Text */
-      original_text: string | null;
+      original_text?: string | null;
       /**
        * Source
        * @enum {string}
        */
       source: "mic" | "system" | "mix";
+      /** Speaker */
+      speaker?: number | null;
       /** Start */
       start: number;
       /** Text */
       text: string;
+    };
+    /** SpeakerName */
+    SpeakerName: {
+      /** Name */
+      name: string;
+    };
+    /** SpeakerOut */
+    SpeakerOut: {
+      /** Name */
+      name: string;
+      /** Number */
+      number: number;
     };
     /** SystemInfo */
     SystemInfo: {
@@ -1277,6 +1331,89 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["SegmentOut"];
         };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  list_speakers_meetings__meeting_id__speakers_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SpeakerOut"][];
+        };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  name_speaker_meetings__meeting_id__speakers__number__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SpeakerName"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       "4XX": {

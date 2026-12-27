@@ -327,6 +327,21 @@
 .toolbar > .muted:last-child {
   margin-left: auto;
 }
+.speakers {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--muted);
+}
+.speakers form {
+  display: flex;
+  gap: 6px;
+}
+.speakers .input {
+  width: 170px;
+  min-height: 32px;
+}
 .chat {
   display: flex;
   flex-direction: column;

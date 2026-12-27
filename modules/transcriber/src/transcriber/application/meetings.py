@@ -4,7 +4,7 @@ from collections.abc import Callable
 
 from transcriber.application.export import export
 from transcriber.application.runtime import Runtime
-from transcriber.domain.errors import ItemNotFound, LineNotFound, MeetingNotFound, NotAllowedNow
+from transcriber.domain.errors import ItemNotFound, LineNotFound, MeetingNotFound, NotAllowedNow, SpeakerNotFound
 from transcriber.domain.models import Chunk, Meeting, MeetingStatus, Segment, utcnow
 
 
@@ -53,6 +53,13 @@ def correct(rt: Runtime, meeting_id: int, segment_id: int, text: str | None) -> 
         raise LineNotFound
     _export_again(rt, meeting)
     return segment
+
+
+def name_speaker(rt: Runtime, meeting_id: int, number: int, name: str) -> None:
+    meeting = get(rt, meeting_id)
+    if not rt.meetings.name_speaker(meeting_id, number, name.strip()):
+        raise SpeakerNotFound
+    _export_again(rt, meeting)
 
 
 def mark_item(rt: Runtime, meeting_id: int, item_id: int, done: bool) -> None:

@@ -12,6 +12,7 @@ from transcriber.application.ports import ChunkJob, SummaryJob
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
 from transcriber.domain.models import AnalysisStatus, Chunk, NewItem, NewSegment, utcnow
+from transcriber.domain.speakers import Voice, recognize, who
 from transcriber.domain.transcription import RawSegment
 
 log = logging.getLogger("pipeline")
@@ -35,7 +36,10 @@ def process_chunk(job: ChunkJob, rt: Runtime) -> None:
             raise AudioMissing("El audio del trozo ya no existe")
         with Heartbeat(lambda: rt.jobs.renew_chunk(job, utcnow())):
             found = rt.transcriber().transcribe(Path(chunk.path))
-        if not rt.jobs.complete_chunk(job, [_segment(chunk, r) for r in found], utcnow()):
+            voices = _voices(chunk, rt) if found else []
+        numbers, speakers = recognize(voices, rt.meetings.speakers(chunk.meeting_id)) if voices else ([], [])
+        segments = [_segment(chunk, r, who(r.start, r.end, voices, numbers)) for r in found]
+        if not rt.jobs.complete_chunk(job, segments, utcnow(), speakers):
             log.warning("El trozo %s ya no es de este worker: se descarta el resultado", chunk.id)
             return
     except Exception as exc:
@@ -48,7 +52,19 @@ def process_chunk(job: ChunkJob, rt: Runtime) -> None:
         rt.jobs.forget_audio([chunk.id])
 
 
-def _segment(chunk: Chunk, r: RawSegment) -> NewSegment:
+def _voices(chunk: Chunk, rt: Runtime) -> list[Voice]:
+    """Quién habla en el trozo. El micrófono es siempre una persona; y si esto falla, la transcripción vale igual."""
+    if chunk.source == "mic" or chunk.path is None:
+        return []
+    try:
+        diarizer = rt.diarizer()
+        return diarizer.voices(Path(chunk.path)) if diarizer else []
+    except Exception:
+        log.exception("No se pudo distinguir quién habla en el trozo %s", chunk.id)
+        return []
+
+
+def _segment(chunk: Chunk, r: RawSegment, speaker: int | None) -> NewSegment:
     s = get_settings()
     low = (r.avg_logprob is not None and r.avg_logprob < s.min_avg_logprob) or (
         r.no_speech_prob is not None and r.no_speech_prob > s.max_no_speech_prob
@@ -60,6 +76,7 @@ def _segment(chunk: Chunk, r: RawSegment) -> NewSegment:
         avg_logprob=r.avg_logprob,
         no_speech_prob=r.no_speech_prob,
         low_confidence=low,
+        speaker=speaker,
     )
 
 
@@ -108,7 +125,7 @@ def process_summary(job: SummaryJob, rt: Runtime) -> None:
             with Heartbeat(lambda: rt.jobs.renew_summary(job, utcnow())):
                 segments = rt.meetings.transcript(meeting_id)
                 summary = summarize(segments, analyzer)
-                items = extract(segments, analyzer)
+                items = extract(segments, analyzer, rt.meetings.speakers(meeting_id))
             status = AnalysisStatus.done
     except Exception as exc:
         log.exception("Fallo en el análisis de la reunión %s", meeting_id)

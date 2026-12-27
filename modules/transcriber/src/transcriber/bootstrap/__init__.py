@@ -3,19 +3,25 @@
 Cambiar de proveedor (otro LLM, otro transcriptor, otro almacén) = escribir un adaptador y tocar aquí.
 """
 
+import logging
+
 from transcriber.adapters.outbound.analysis.fake import FakeAnalyzer
 from transcriber.adapters.outbound.analysis.ollama import OllamaAnalyzer, ollama_status
+from transcriber.adapters.outbound.diarization import sherpa
+from transcriber.adapters.outbound.diarization.fake import FakeDiarizer
 from transcriber.adapters.outbound.persistence import database
 from transcriber.adapters.outbound.persistence.repositories import SqlAudit, SqlJobs, SqlMeetings
 from transcriber.adapters.outbound.storage.audio_fs import FsAudioStore
 from transcriber.adapters.outbound.transcription.fake import FakeTranscriber
 from transcriber.adapters.outbound.transcription.faster_whisper import FasterWhisperTranscriber
-from transcriber.application.ports import AnalyzerPort, LlmStatus, TranscriberPort
+from transcriber.application.ports import AnalyzerPort, DiarizerPort, LlmStatus, TranscriberPort
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
 
 _transcriber: TranscriberPort | None = None
+_diarizer: DiarizerPort | None = None
 _runtime: Runtime | None = None
+log = logging.getLogger("bootstrap")
 
 
 def get_transcriber() -> TranscriberPort:
@@ -25,6 +31,21 @@ def get_transcriber() -> TranscriberPort:
         s = get_settings()
         _transcriber = FakeTranscriber() if s.transcriber == "fake" else FasterWhisperTranscriber(s)
     return _transcriber
+
+
+def get_diarizer() -> DiarizerPort | None:
+    global _diarizer
+    s = get_settings()
+    if not s.speakers:
+        return None
+    if _diarizer is None:
+        if s.transcriber == "fake":
+            _diarizer = FakeDiarizer()
+        elif sherpa.installed(s.whisper_models_dir):
+            _diarizer = sherpa.SherpaDiarizer(s.whisper_models_dir)
+        else:
+            log.warning("Faltan los modelos para distinguir quién habla: se descargan con «make models»")
+    return _diarizer
 
 
 def get_analyzer() -> AnalyzerPort | None:
@@ -52,6 +73,7 @@ def get_runtime() -> Runtime:
             audit=SqlAudit(database.new_session),
             audio=FsAudioStore(),
             transcriber=get_transcriber,
+            diarizer=get_diarizer,
             analyzer=get_analyzer,
             llm_status=get_llm_status,
         )
@@ -60,7 +82,8 @@ def get_runtime() -> Runtime:
 
 def reset() -> None:
     """Solo para tests: descarta instancias en caché."""
-    global _transcriber, _runtime
+    global _transcriber, _diarizer, _runtime
     _transcriber = None
+    _diarizer = None
     _runtime = None
     database.reset_engine()

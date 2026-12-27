@@ -28,13 +28,16 @@ from transcriber.adapters.inbound.api.schemas import (
     SearchHitOut,
     SegmentOut,
     Source,
+    SpeakerName,
+    SpeakerOut,
     SystemInfo,
 )
 from transcriber.application import meetings
-from transcriber.application.export import render_markdown
+from transcriber.application.export import markdown
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
 from transcriber.domain.models import Chunk, Item, Meeting, Progress, Question, SearchFilter, Segment
+from transcriber.domain.speakers import Speaker
 
 log = logging.getLogger("api")
 MAX_CHUNK_BYTES = 50 * 1024 * 1024
@@ -154,19 +157,15 @@ def finish_meeting(meeting_id: int, rt: Rt) -> Meeting:
 
 
 @router.get("/meetings/{meeting_id}/transcript", response_model=None, responses=TRANSCRIPT)
-def transcript(meeting_id: int, rt: Rt, format: Literal["md", "json"] = "md") -> Response | list[SegmentOut]:
+def transcript(meeting_id: int, rt: Rt, format: Literal["md", "json"] = "md") -> Response | list[dict[str, Any]]:
     """Resumen y transcripción en Markdown o, con `format=json`, las líneas de la transcripción."""
     meeting = meetings.get(rt, meeting_id)
-    segments = rt.meetings.transcript(meeting_id)
     if format == "json":
-        return [SegmentOut.model_validate(s) for s in segments]
-    return PlainTextResponse(
-        render_markdown(meeting, segments, rt.meetings.questions(meeting_id), rt.meetings.items(meeting_id)),
-        media_type="text/markdown; charset=utf-8",
-    )
+        return [SegmentOut.model_validate(s).model_dump(exclude_none=True) for s in rt.meetings.transcript(meeting_id)]
+    return PlainTextResponse(markdown(rt, meeting), media_type="text/markdown; charset=utf-8")
 
 
-@router.get("/meetings/{meeting_id}/segments", response_model=list[SegmentOut])
+@router.get("/meetings/{meeting_id}/segments", response_model=list[SegmentOut], response_model_exclude_none=True)
 def segments_after(
     meeting_id: int,
     rt: Rt,
@@ -182,6 +181,19 @@ def segments_after(
 def correct_line(meeting_id: int, segment_id: int, body: Correction, rt: Rt) -> Segment:
     """Corrige una frase. La original se conserva y se recupera enviando `text: null`."""
     return meetings.correct(rt, meeting_id, segment_id, body.text)
+
+
+@router.get("/meetings/{meeting_id}/speakers", response_model=list[SpeakerOut])
+def list_speakers(meeting_id: int, rt: Rt) -> list[Speaker]:
+    """Las voces distintas que se oyen en el audio del ordenador, por orden de aparición."""
+    meetings.get(rt, meeting_id)
+    return rt.meetings.speakers(meeting_id)
+
+
+@router.put("/meetings/{meeting_id}/speakers/{number}", status_code=204)
+def name_speaker(meeting_id: int, number: int, body: SpeakerName, rt: Rt) -> None:
+    """Pone nombre a una voz. Un nombre vacío se lo quita."""
+    meetings.name_speaker(rt, meeting_id, number, body.name)
 
 
 @router.get("/meetings/{meeting_id}/items", response_model=list[ItemOut])

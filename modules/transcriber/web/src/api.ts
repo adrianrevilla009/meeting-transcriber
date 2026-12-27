@@ -1,4 +1,4 @@
-import type { Item, Meeting, MeetingItem, Progress, SearchHit, Segment, SystemInfo } from "./types";
+import type { Item, Meeting, MeetingItem, Progress, SearchHit, Segment, Speaker, SystemInfo } from "./types";
 
 const BASE = "/api";
 const TOKEN_KEY = "mt_token";
@@ -85,6 +85,9 @@ export const api = {
     patch<Meeting>(`/meetings/${id}`, change),
   items: (id: number) => request<Item[]>(`/meetings/${id}/items`),
   markItem: (id: number, item: number, done: boolean) => patch<void>(`/meetings/${id}/items/${item}`, { done }),
+  speakers: (id: number) => request<Speaker[]>(`/meetings/${id}/speakers`),
+  nameSpeaker: (id: number, number: number, name: string) =>
+    request<void>(`/meetings/${id}/speakers/${number}`, { method: "PUT", body: JSON.stringify({ name }) }),
   /** `null` recupera lo que escribió Whisper. */
   correct: (id: number, segment: number, text: string | null) =>
     patch<Segment>(`/meetings/${id}/segments/${segment}`, { text }),

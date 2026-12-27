@@ -119,3 +119,17 @@ def test_tasks_and_decisions_have_a_quote_and_the_invented_ones_are_dropped(
     ]
     markdown = web.get(f"/api/meetings/{mid}/transcript").text
     assert "## Tareas" in markdown and "PUNTO-INVENTADO" not in markdown
+
+
+def test_voices_are_told_apart_and_named(web: httpx.Client, meetings: list[int]) -> None:
+    mid = new_meeting(web, "E2E voces")
+    meetings.append(mid)
+    upload(web, mid, 0, "@4 Hola, soy Marta.\n@6 Y yo Luis.")
+    upload(web, mid, 1, "@6 Empiezo yo.", offset=20)
+    web.post(f"/api/meetings/{mid}/finish")
+    wait_done(web, mid)
+    segments = web.get(f"/api/meetings/{mid}/segments").json()
+    assert [s["speaker"] for s in segments] == [1, 2, 2]
+    assert web.put(f"/api/meetings/{mid}/speakers/2", json={"name": "Luis"}).status_code == 204
+    markdown = web.get(f"/api/meetings/{mid}/transcript").text
+    assert "**Persona 1:** Hola" in markdown and "**Luis:** Empiezo yo." in markdown

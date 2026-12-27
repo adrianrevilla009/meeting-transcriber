@@ -17,6 +17,8 @@ class FakeTranscriber:
             lp = -0.2
             if line.startswith("?"):
                 line, lp = line[1:].strip(), -1.5
+            if line.startswith("@"):  # quién habla: lo lee FakeDiarizer
+                line = line[2:].strip()
             out.append(RawSegment(t, t + 5.0, line, lp, 0.01))
             t += 5.0
         return out
