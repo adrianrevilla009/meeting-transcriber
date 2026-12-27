@@ -637,10 +637,7 @@
           "start",
           "end",
           "text",
-          "avg_logprob",
-          "low_confidence",
-          "speaker",
-          "original_text"
+          "low_confidence"
         ],
         "title": "SegmentOut",
         "type": "object"

@@ -30,7 +30,7 @@ def test_rename_changes_only_what_is_sent(client, env):
 def test_correcting_a_line_keeps_the_original(client, env):
     mid = finished(client)
     line = client.get(f"/meetings/{mid}/segments").json()[0]
-    assert line["original_text"] is None
+    assert "original_text" not in line
     url = f"/meetings/{mid}/segments/{line['id']}"
 
     fixed = client.patch(url, json={"text": " Hay que llamar a Berta mañana "}).json()

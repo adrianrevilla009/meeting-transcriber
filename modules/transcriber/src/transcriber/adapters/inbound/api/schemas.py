@@ -76,10 +76,11 @@ class SegmentOut(BaseModel):
     start: float
     end: float
     text: str
-    avg_logprob: float | None
     low_confidence: bool
-    speaker: int | None  # `number` en /speakers; nulo si no se distinguió
-    original_text: str | None  # lo que escribió Whisper, si la frase se ha corregido
+    # Lo que no se sabe se omite al listar: son miles de líneas y casi nunca llevan los tres.
+    avg_logprob: float | None = None
+    speaker: int | None = None  # `number` en /speakers; falta si no se distinguió
+    original_text: str | None = None  # lo que escribió Whisper, si la frase se ha corregido
 
 
 class SpeakerOut(BaseModel):

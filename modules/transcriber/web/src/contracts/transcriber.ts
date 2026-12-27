@@ -607,7 +607,7 @@ export interface components {
     /** SegmentOut */
     SegmentOut: {
       /** Avg Logprob */
-      avg_logprob: number | null;
+      avg_logprob?: number | null;
       /** End */
       end: number;
       /** Id */
@@ -615,14 +615,14 @@ export interface components {
       /** Low Confidence */
       low_confidence: boolean;
       /** Original Text */
-      original_text: string | null;
+      original_text?: string | null;
       /**
        * Source
        * @enum {string}
        */
       source: "mic" | "system" | "mix";
       /** Speaker */
-      speaker: number | null;
+      speaker?: number | null;
       /** Start */
       start: number;
       /** Text */

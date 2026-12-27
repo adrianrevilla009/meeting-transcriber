@@ -157,15 +157,15 @@ def finish_meeting(meeting_id: int, rt: Rt) -> Meeting:
 
 
 @router.get("/meetings/{meeting_id}/transcript", response_model=None, responses=TRANSCRIPT)
-def transcript(meeting_id: int, rt: Rt, format: Literal["md", "json"] = "md") -> Response | list[SegmentOut]:
+def transcript(meeting_id: int, rt: Rt, format: Literal["md", "json"] = "md") -> Response | list[dict[str, Any]]:
     """Resumen y transcripción en Markdown o, con `format=json`, las líneas de la transcripción."""
     meeting = meetings.get(rt, meeting_id)
     if format == "json":
-        return [SegmentOut.model_validate(s) for s in rt.meetings.transcript(meeting_id)]
+        return [SegmentOut.model_validate(s).model_dump(exclude_none=True) for s in rt.meetings.transcript(meeting_id)]
     return PlainTextResponse(markdown(rt, meeting), media_type="text/markdown; charset=utf-8")
 
 
-@router.get("/meetings/{meeting_id}/segments", response_model=list[SegmentOut])
+@router.get("/meetings/{meeting_id}/segments", response_model=list[SegmentOut], response_model_exclude_none=True)
 def segments_after(
     meeting_id: int,
     rt: Rt,

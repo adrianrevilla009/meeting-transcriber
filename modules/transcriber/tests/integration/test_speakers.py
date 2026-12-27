@@ -8,7 +8,7 @@ from transcriber.bootstrap import get_runtime
 
 
 def lines(client, mid):
-    return [(s["speaker"], s["text"]) for s in client.get(f"/meetings/{mid}/transcript?format=json").json()]
+    return [(s.get("speaker"), s["text"]) for s in client.get(f"/meetings/{mid}/transcript?format=json").json()]
 
 
 def test_the_same_voice_keeps_its_number_and_can_be_named(client, session):
