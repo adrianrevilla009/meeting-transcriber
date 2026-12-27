@@ -114,6 +114,56 @@
         "title": "MeetingCreate",
         "type": "object"
       },
+      "MeetingItem": {
+        "properties": {
+          "analysis_status": {
+            "$ref": "#/components/schemas/AnalysisStatus"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/MeetingStatus"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "project",
+          "status",
+          "analysis_status",
+          "created_at",
+          "finished_at"
+        ],
+        "title": "MeetingItem",
+        "type": "object"
+      },
       "MeetingOut": {
         "properties": {
           "analysis_error": {
@@ -180,10 +230,10 @@
           "project",
           "status",
           "analysis_status",
-          "analysis_error",
-          "summary",
           "created_at",
-          "finished_at"
+          "finished_at",
+          "analysis_error",
+          "summary"
         ],
         "title": "MeetingOut",
         "type": "object"
@@ -319,15 +369,37 @@
         "title": "QuestionOut",
         "type": "object"
       },
-      "SearchHit": {
+      "SearchHitOut": {
         "properties": {
+          "meeting_date": {
+            "format": "date-time",
+            "title": "Meeting Date",
+            "type": "string"
+          },
           "meeting_id": {
             "title": "Meeting Id",
             "type": "integer"
           },
+          "meeting_title": {
+            "title": "Meeting Title",
+            "type": "string"
+          },
+          "project": {
+            "title": "Project",
+            "type": "string"
+          },
           "segment_id": {
             "title": "Segment Id",
             "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "mic",
+              "system",
+              "mix"
+            ],
+            "title": "Source",
+            "type": "string"
           },
           "start": {
             "title": "Start",
@@ -340,11 +412,15 @@
         },
         "required": [
           "meeting_id",
+          "meeting_title",
+          "meeting_date",
+          "project",
           "segment_id",
+          "source",
           "start",
           "text"
         ],
-        "title": "SearchHit",
+        "title": "SearchHitOut",
         "type": "object"
       },
       "SegmentOut": {
@@ -477,6 +553,7 @@
     },
     "/meetings": {
       "get": {
+        "description": "Todas las reuniones, de la más reciente a la más antigua. El resumen se pide con cada una.",
         "operationId": "list_meetings_meetings_get",
         "parameters": [
           {
@@ -512,7 +589,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/MeetingOut"
+                    "$ref": "#/components/schemas/MeetingItem"
                   },
                   "title": "Response List Meetings Meetings Get",
                   "type": "array"
@@ -1458,6 +1535,7 @@
     },
     "/search": {
       "get": {
+        "description": "Frases dichas en cualquier reunión. No distingue tildes ni mayúsculas, y encuentra otras formas de la palabra.",
         "operationId": "search_search_get",
         "parameters": [
           {
@@ -1469,6 +1547,60 @@
               "minLength": 2,
               "title": "Q",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Project"
+            }
+          },
+          {
+            "description": "Reuniones empezadas a partir de este momento",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Reuniones empezadas a partir de este momento",
+              "title": "Since"
+            }
+          },
+          {
+            "description": "Reuniones empezadas antes de este momento",
+            "in": "query",
+            "name": "until",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Reuniones empezadas antes de este momento",
+              "title": "Until"
             }
           },
           {
@@ -1500,7 +1632,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/SearchHit"
+                    "$ref": "#/components/schemas/SearchHitOut"
                   },
                   "title": "Response Search Search Get",
                   "type": "array"

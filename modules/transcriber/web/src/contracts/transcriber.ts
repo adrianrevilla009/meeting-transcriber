@@ -28,7 +28,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** List Meetings */
+    /**
+     * List Meetings
+     * @description Todas las reuniones, de la más reciente a la más antigua. El resumen se pide con cada una.
+     */
     get: operations["list_meetings_meetings_get"];
     put?: never;
     /** Create Meeting */
@@ -238,7 +241,10 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Search */
+    /**
+     * Search
+     * @description Frases dichas en cualquier reunión. No distingue tildes ni mayúsculas, y encuentra otras formas de la palabra.
+     */
     get: operations["search_search_get"];
     put?: never;
     post?: never;
@@ -331,6 +337,24 @@ export interface components {
        */
       title: string;
     };
+    /** MeetingItem */
+    MeetingItem: {
+      analysis_status: components["schemas"]["AnalysisStatus"];
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      /** Finished At */
+      finished_at: string | null;
+      /** Id */
+      id: number;
+      /** Project */
+      project: string;
+      status: components["schemas"]["MeetingStatus"];
+      /** Title */
+      title: string;
+    };
     /** MeetingOut */
     MeetingOut: {
       /** Analysis Error */
@@ -400,12 +424,26 @@ export interface components {
       /** Ts */
       ts: number;
     };
-    /** SearchHit */
-    SearchHit: {
+    /** SearchHitOut */
+    SearchHitOut: {
+      /**
+       * Meeting Date
+       * Format: date-time
+       */
+      meeting_date: string;
       /** Meeting Id */
       meeting_id: number;
+      /** Meeting Title */
+      meeting_title: string;
+      /** Project */
+      project: string;
       /** Segment Id */
       segment_id: number;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: "mic" | "system" | "mix";
       /** Start */
       start: number;
       /** Text */
@@ -498,7 +536,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["MeetingOut"][];
+          "application/json": components["schemas"]["MeetingItem"][];
         };
       };
       /** @description Error */
@@ -1016,6 +1054,11 @@ export interface operations {
     parameters: {
       query: {
         q: string;
+        project?: string | null;
+        /** @description Reuniones empezadas a partir de este momento */
+        since?: string | null;
+        /** @description Reuniones empezadas antes de este momento */
+        until?: string | null;
         limit?: number;
       };
       header?: {
@@ -1032,7 +1075,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          "application/json": components["schemas"]["SearchHit"][];
+          "application/json": components["schemas"]["SearchHitOut"][];
         };
       };
       /** @description Error */

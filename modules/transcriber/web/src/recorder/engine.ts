@@ -1,7 +1,7 @@
 /**
  * Captura en el navegador, equivalente a agent/capture_agent.py:
  * cada fuente (micrófono / audio del sistema) se graba por separado, se corta en trozos de
- * CHUNK_SECONDS, se pasa a WAV mono 16 kHz y se entrega a la bandeja de salida (outbox.ts).
+ * hasta CHUNK_SECONDS, se pasa a WAV mono 16 kHz y se entrega a la bandeja de salida (outbox.ts).
  * Los offsets se calculan por muestras, no por reloj, para que no deriven.
  */
 export type Source = "mic" | "system";
@@ -108,8 +108,17 @@ export function encodeWav(samples: Float32Array, sampleRate: number): Blob {
   return new Blob([buf], { type: "audio/wav" });
 }
 
+/** Desde esta parte del trozo se busca una pausa donde cortar; si no la hay, se corta al llegar al final. */
+const LOOK_FOR_PAUSE_FROM = 0.75;
+/** Una pausa: mucho más baja que el resto del trozo, o silencio de verdad. */
+const PAUSE_RATIO = 0.15;
+const SILENCE_RMS = 0.002;
+
+const energy = (x: Float32Array) => x.reduce((sum, v) => sum + v * v, 0);
+
 /**
- * Acumula muestras de una fuente y emite trozos de `chunkSeconds` como WAV 16 kHz.
+ * Acumula muestras de una fuente y emite trozos de hasta `chunkSeconds` como WAV 16 kHz.
+ * Corta en una pausa siempre que puede: una palabra partida entre dos trozos se transcribe mal en los dos.
  * Sin dependencias de Web Audio: es la parte que decide seq, offsets y cortes.
  */
 export class ChunkAccumulator {
@@ -117,6 +126,7 @@ export class ChunkAccumulator {
   private partLen = 0;
   private chunkStart = 0;
   private seq = 0;
+  private loudness = 0; // energía acumulada del trozo
 
   constructor(
     readonly source: Source,
@@ -128,7 +138,16 @@ export class ChunkAccumulator {
   push(d: Float32Array) {
     this.parts.push(d);
     this.partLen += d.length;
-    if (this.partLen >= this.chunkSeconds * this.sampleRate) this.emit();
+    const blockEnergy = energy(d);
+    this.loudness += blockEnergy;
+    const full = this.chunkSeconds * this.sampleRate;
+    if (this.partLen >= full || (this.partLen >= full * LOOK_FOR_PAUSE_FROM && this.isPause(blockEnergy, d.length)))
+      this.emit();
+  }
+
+  private isPause(blockEnergy: number, samples: number): boolean {
+    const rms = Math.sqrt(blockEnergy / samples);
+    return rms < Math.max(SILENCE_RMS, PAUSE_RATIO * Math.sqrt(this.loudness / this.partLen));
   }
 
   /** Emite lo pendiente si dura al menos `minSeconds` (descarta colas de silencio de milisegundos). */
@@ -162,6 +181,7 @@ export class ChunkAccumulator {
     this.chunkStart += this.partLen;
     this.parts = [];
     this.partLen = 0;
+    this.loudness = 0;
   }
 }
 

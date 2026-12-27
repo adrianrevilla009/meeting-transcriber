@@ -6,7 +6,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from transcriber.domain.models import AnalysisStatus, Chunk, Meeting, NewSegment, Progress, Question, Segment
+from transcriber.domain.models import (
+    AnalysisStatus,
+    Chunk,
+    Meeting,
+    NewSegment,
+    Progress,
+    Question,
+    SearchFilter,
+    SearchHit,
+    Segment,
+)
 from transcriber.domain.transcription import RawSegment
 
 
@@ -64,7 +74,10 @@ class MeetingRepository(Protocol):
         """Lo que se ha añadido después de `after_id`, por orden de llegada."""
         ...
 
-    def search(self, query: str, limit: int) -> list[Segment]: ...
+    def search(self, query: str, where: SearchFilter, limit: int) -> list[SearchHit]:
+        """Frases con esas palabras (en cualquier orden y forma) o con ese fragmento tal cual, sin mirar las tildes.
+        Primero las reuniones más recientes."""
+        ...
 
     def questions(self, meeting_id: int) -> list[Question]:
         """Preguntas al asistente, en el orden en que se hicieron."""

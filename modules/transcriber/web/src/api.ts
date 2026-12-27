@@ -1,4 +1,4 @@
-import type { Meeting, Progress, SearchHit, Segment, SystemInfo } from "./types";
+import type { Meeting, MeetingItem, Progress, SearchHit, Segment, SystemInfo } from "./types";
 
 const BASE = "/api";
 const TOKEN_KEY = "mt_token";
@@ -70,10 +70,10 @@ const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
 export const api = {
-  check: (token: string) => request<Meeting[]>("/meetings", {}, token),
+  check: (token: string) => request<MeetingItem[]>("/meetings", {}, token),
   system: () => request<SystemInfo>("/system"),
 
-  meetings: () => request<Meeting[]>("/meetings"),
+  meetings: () => request<MeetingItem[]>("/meetings"),
   meeting: (id: number) => request<Meeting>(`/meetings/${id}`),
   progress: (id: number) => request<Progress>(`/meetings/${id}/progress`),
   createMeeting: (title: string, project: string) => post<Meeting>("/meetings", { title, project }),
@@ -85,6 +85,8 @@ export const api = {
   deleteMeeting: (id: number) => request<void>(`/meetings/${id}`, { method: "DELETE" }),
 
   segments: (id: number) => request<Segment[]>(`/meetings/${id}/transcript?format=json`),
+  segmentsAfter: (id: number, after: number) =>
+    request<Segment[]>(`/meetings/${id}/segments?after_id=${after}&limit=1000`),
   markdown: (id: number) => request<string>(`/meetings/${id}/transcript?format=md`),
   search: (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}&limit=100`),
 };

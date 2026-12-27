@@ -102,6 +102,21 @@ class Question:
 
 
 @dataclass(frozen=True)
+class SearchHit:
+    """Una frase encontrada, con lo necesario para saber de qué reunión es."""
+
+    segment: Segment
+    meeting: Meeting
+
+
+@dataclass(frozen=True)
+class SearchFilter:
+    project: str | None = None
+    since: datetime | None = None  # reuniones empezadas a partir de aquí
+    until: datetime | None = None  # y antes de aquí
+
+
+@dataclass(frozen=True)
 class Progress:
     chunks_pending: int
     chunks_processing: int

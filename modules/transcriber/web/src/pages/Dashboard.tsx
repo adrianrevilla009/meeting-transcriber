@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CalendarClock, FileText, FolderKanban, Mic, Search, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { fmtDuration, fmtRelative, isBusy, meetingTitle, phaseOf } from "../format";
-import type { Meeting } from "../types";
+import type { MeetingItem } from "../types";
 import { Empty, ProgressBar, ProjectTag, Spinner, StatusPill } from "../components/ui";
 
 function greeting() {
@@ -12,7 +12,7 @@ function greeting() {
   return h < 13 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches";
 }
 
-function MeetingCard({ m, index }: { m: Meeting; index: number }) {
+function MeetingCard({ m, index }: { m: MeetingItem; index: number }) {
   const phase = phaseOf(m);
   const busy = isBusy(phase);
   const { data: p } = useQuery({

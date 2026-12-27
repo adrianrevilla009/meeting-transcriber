@@ -4,6 +4,7 @@ recibe un `Runtime` ya cableado (ver transcriber.bootstrap)."""
 import logging
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
@@ -15,11 +16,12 @@ from transcriber.adapters.inbound.api.errors import PROBLEMS, install_error_hand
 from transcriber.adapters.inbound.api.schemas import (
     ChunkOut,
     MeetingCreate,
+    MeetingItem,
     MeetingOut,
     MeetingProgress,
     QuestionIn,
     QuestionOut,
-    SearchHit,
+    SearchHitOut,
     SegmentOut,
     Source,
     SystemInfo,
@@ -28,7 +30,7 @@ from transcriber.application import meetings
 from transcriber.application.export import render_markdown
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
-from transcriber.domain.models import Chunk, Meeting, Progress, Question, Segment
+from transcriber.domain.models import Chunk, Meeting, Progress, Question, SearchFilter, Segment
 
 log = logging.getLogger("api")
 MAX_CHUNK_BYTES = 50 * 1024 * 1024
@@ -98,8 +100,9 @@ def create_meeting(body: MeetingCreate, rt: Rt) -> Meeting:
     return rt.meetings.create(body.title, body.project)
 
 
-@router.get("/meetings", response_model=list[MeetingOut])
+@router.get("/meetings", response_model=list[MeetingItem])
 def list_meetings(rt: Rt, project: str | None = None) -> list[Meeting]:
+    """Todas las reuniones, de la más reciente a la más antigua. El resumen se pide con cada una."""
     return rt.meetings.list_all(project)
 
 
@@ -197,11 +200,14 @@ def delete_meeting(meeting_id: int, rt: Rt) -> None:
     meetings.delete(rt, meeting_id)
 
 
-@router.get("/search", response_model=list[SearchHit])
+@router.get("/search", response_model=list[SearchHitOut])
 def search(
-    rt: Rt, q: Annotated[str, Query(min_length=2, max_length=200)], limit: Annotated[int, Query(ge=1, le=200)] = 50
-) -> list[SearchHit]:
-    return [
-        SearchHit(meeting_id=s.meeting_id, segment_id=s.id, start=s.start, text=s.text)
-        for s in rt.meetings.search(q, limit)
-    ]
+    rt: Rt,
+    q: Annotated[str, Query(min_length=2, max_length=200)],
+    project: str | None = None,
+    since: Annotated[datetime | None, Query(description="Reuniones empezadas a partir de este momento")] = None,
+    until: Annotated[datetime | None, Query(description="Reuniones empezadas antes de este momento")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+) -> list[SearchHitOut]:
+    """Frases dichas en cualquier reunión. No distingue tildes ni mayúsculas, y encuentra otras formas de la palabra."""
+    return [SearchHitOut.of(hit) for hit in rt.meetings.search(q, SearchFilter(project, since, until), limit)]

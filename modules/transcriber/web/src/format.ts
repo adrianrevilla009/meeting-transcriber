@@ -1,4 +1,4 @@
-import type { Meeting } from "./types";
+import type { MeetingItem } from "./types";
 
 export function fmtTs(seconds: number | null | undefined): string {
   const s = Math.max(0, Math.floor(seconds ?? 0));
@@ -39,7 +39,7 @@ export function fmtDuration(a: string, b: string | null): string | null {
 
 export type Phase = "recording" | "transcribing" | "analyzing" | "ready" | "failed";
 
-export function phaseOf(m: Meeting): Phase {
+export function phaseOf(m: MeetingItem): Phase {
   if (m.status === "recording") return "recording";
   if (m.status === "finished") return "transcribing";
   if (m.analysis_status === "pending" || m.analysis_status === "running") return "analyzing";
@@ -59,7 +59,7 @@ export const isBusy = (p: Phase) => p === "transcribing" || p === "analyzing";
 
 export const SPEAKER: Record<string, string> = { mic: "Yo", system: "Otros", mix: "Audio" };
 
-export function meetingTitle(m: Pick<Meeting, "id" | "title">): string {
+export function meetingTitle(m: Pick<MeetingItem, "id" | "title">): string {
   return m.title.trim() || `Reunión #${m.id}`;
 }
 

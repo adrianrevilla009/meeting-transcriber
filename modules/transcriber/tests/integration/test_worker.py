@@ -171,3 +171,13 @@ def test_meeting_deleted_while_analysis_fails_does_not_crash_worker(client, monk
     client.post(f"/meetings/{mid}/finish")
     drain()  # no debe lanzar
     assert client.get(f"/meetings/{mid}").status_code == 404
+
+
+def test_the_meeting_being_recorded_goes_before_the_backlog(client):
+    backlog, live = new_meeting(client), new_meeting(client)
+    upload(client, backlog, 0, "de ayer")
+    client.post(f"/meetings/{backlog}/finish")
+    upload(client, live, 0, "de ahora mismo")
+    assert run_once(get_runtime())
+    assert client.get(f"/meetings/{live}/progress").json()["chunks_done"] == 1
+    assert client.get(f"/meetings/{backlog}/progress").json()["chunks_done"] == 0

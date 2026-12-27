@@ -93,6 +93,23 @@ describe("ChunkAccumulator", () => {
     expect(chunks.every((c) => c.source === "mic" && c.blob.type === "audio/wav")).toBe(true);
   });
 
+  it("cuts at a pause near the end of the chunk, so no word is split in two", () => {
+    const chunks: AudioChunk[] = [];
+    const acc = new ChunkAccumulator("mic", 1000, (c) => chunks.push(c), 10);
+    const pause = new Float32Array(500).fill(0.005); // ruido de fondo, no silencio digital
+    const talk = (n: number) => Array.from({ length: n }, () => acc.push(block(500)));
+    talk(6);
+    acc.push(pause); // a los 3 s: demasiado pronto
+    talk(9);
+    expect(chunks).toHaveLength(0);
+    acc.push(pause); // a los 8,5 s
+    talk(20); // y después nadie calla: se corta a los 10 s
+    expect(chunks.map((c) => [c.seq, c.offset, c.seconds])).toEqual([
+      [0, 0, 8.5],
+      [1, 8.5, 10],
+    ]);
+  });
+
   it("flush emits the tail only if it is long enough", () => {
     const chunks: AudioChunk[] = [];
     const acc = new ChunkAccumulator("system", 1000, (c) => chunks.push(c), 10);
