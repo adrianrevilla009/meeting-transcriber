@@ -1,9 +1,9 @@
 from datetime import datetime
-from typing import Literal, cast
+from typing import Annotated, Literal, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from transcriber.domain.models import AnalysisStatus, ChunkStatus, MeetingStatus, QuestionOrigin, SearchHit
+from transcriber.domain.models import AnalysisStatus, ChunkStatus, ItemKind, MeetingStatus, QuestionOrigin, SearchHit
 
 Source = Literal["mic", "system", "mix"]
 
@@ -11,6 +11,13 @@ Source = Literal["mic", "system", "mix"]
 class MeetingCreate(BaseModel):
     title: str = Field(default="", max_length=200)
     project: str = Field(default="", max_length=100)
+
+
+class MeetingChange(BaseModel):
+    """Lo que no se envía no cambia."""
+
+    title: str | None = Field(default=None, max_length=200)
+    project: str | None = Field(default=None, max_length=100)
 
 
 class MeetingItem(BaseModel):
@@ -71,6 +78,33 @@ class SegmentOut(BaseModel):
     text: str
     avg_logprob: float | None
     low_confidence: bool
+    original_text: str | None  # lo que escribió Whisper, si la frase se ha corregido
+
+
+class Correction(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)] | None = Field(
+        description="El texto corregido, o `null` para volver al original"
+    )
+
+
+class ItemOut(BaseModel):
+    """Tarea, decisión o fecha. `quote` se dijo literalmente en `segment_id`."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    kind: ItemKind
+    text: str
+    owner: str | None
+    due: str | None
+    done: bool
+    quote: str
+    segment_id: int
+    start: float
+
+
+class ItemChange(BaseModel):
+    done: bool
 
 
 class QuestionIn(BaseModel):

@@ -3,6 +3,8 @@
 Sirve a tres clientes a la vez (se distinguen por el prompt de sistema):
 - "summary":    el resumen de reuniones del transcriber        -> "RESUMEN-STUB (N líneas): <primera línea>"
 - "classifier": el clasificador de preguntas del asistente      -> JSON con el veredicto
+- "extract":    tareas, decisiones y fechas del transcriber      -> una por línea con "hay que", "decidimos" o "el día",
+                y otra inventada que el transcriber tiene que descartar
 - "chat":       privacy-shield (proveedor ollama)               -> "ECO-STUB: <último mensaje>"
 
 `GET /_captured?kind=chat` devuelve lo que "salió" hacia el LLM: así los tests comprueban que no hay datos personales.
@@ -16,6 +18,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import StreamingResponse
 
 app = FastAPI(title="stub-llm")
+KINDS = {"task": "hay que", "decision": "decidimos", "date": "el día"}
 CAPTURED: list[dict[str, Any]] = []
 
 
@@ -25,6 +28,8 @@ def kind_of(messages: list[dict[str, str]]) -> str:
         return "classifier"
     if system.startswith(("Eres un asistente que resume reuniones", "Recibirás las notas de resumen")):
         return "summary"
+    if system.startswith("Extraes de la transcripción"):
+        return "extract"
     return "chat"
 
 
@@ -32,6 +37,11 @@ def reply(kind: str, user: str) -> str:
     if kind == "classifier":
         phrase = user.split("FRASE:", 1)[-1].strip()
         return json.dumps({"is_question": "?" in phrase, "directed_at_me": "NO-PARA-MI" not in phrase})
+    if kind == "extract":
+        lines = [line.split(": ", 1)[-1] for line in user.splitlines()]
+        found = [{"kind": k, "text": f"PUNTO-STUB {q}", "quote": q} for k, w in KINDS.items() for q in lines if w in q]
+        invented = {"kind": "task", "text": "PUNTO-INVENTADO", "quote": "esto no lo ha dicho nadie en la reunión"}
+        return json.dumps({"items": [*found, invented]})
     if kind == "summary":
         lines = [line for line in user.splitlines() if line.strip()][1:]  # sin la cabecera "Transcripción:"
         return f"RESUMEN-STUB ({len(lines)} líneas): {lines[0] if lines else ''}"

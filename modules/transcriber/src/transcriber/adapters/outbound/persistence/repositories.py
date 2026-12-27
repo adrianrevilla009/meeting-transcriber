@@ -22,15 +22,25 @@ from sqlalchemy import (
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from transcriber.adapters.outbound.persistence.tables import AuditRow, ChunkRow, MeetingRow, QuestionRow, SegmentRow
+from transcriber.adapters.outbound.persistence.tables import (
+    AuditRow,
+    ChunkRow,
+    ItemRow,
+    MeetingRow,
+    QuestionRow,
+    SegmentRow,
+)
 from transcriber.application.ports import ChunkJob, SummaryJob
 from transcriber.domain.errors import MeetingNotFound
 from transcriber.domain.models import (
     AnalysisStatus,
     Chunk,
     ChunkStatus,
+    Item,
+    ItemKind,
     Meeting,
     MeetingStatus,
+    NewItem,
     NewSegment,
     Progress,
     Question,
@@ -98,6 +108,11 @@ class SqlMeetings:
                 segments=s.scalar(lines) or 0,
             )
 
+    def rename(self, meeting_id: int, title: str, project: str) -> None:
+        with self._new_session() as s:
+            s.execute(update(MeetingRow).where(MeetingRow.id == meeting_id).values(title=title, project=project))
+            s.commit()
+
     def finish(self, meeting_id: int, at: datetime) -> None:
         with self._new_session() as s:
             s.execute(
@@ -111,7 +126,7 @@ class SqlMeetings:
         with self._new_session() as s:
             audio = select(ChunkRow.path).where(ChunkRow.meeting_id == meeting_id, ChunkRow.path.is_not(None))
             paths = [p for p in s.scalars(audio) if p]
-            for table in (QuestionRow, SegmentRow, ChunkRow):  # SQLite no aplica el borrado en cascada
+            for table in (ItemRow, QuestionRow, SegmentRow, ChunkRow):  # SQLite no aplica el borrado en cascada
                 s.execute(delete(table).where(table.meeting_id == meeting_id))
             s.execute(delete(MeetingRow).where(MeetingRow.id == meeting_id))
             s.commit()
@@ -144,6 +159,50 @@ class SqlMeetings:
         query = select(SegmentRow).where(SegmentRow.meeting_id == meeting_id).order_by(SegmentRow.start, SegmentRow.id)
         with self._new_session() as s:
             return [row.to_domain() for row in s.scalars(query)]
+
+    def correct(self, meeting_id: int, segment_id: int, text: str | None) -> Segment | None:
+        with self._new_session() as s:
+            row = s.scalars(
+                select(SegmentRow).where(SegmentRow.id == segment_id, SegmentRow.meeting_id == meeting_id)
+            ).first()
+            if row is None:
+                return None
+            original = row.text if row.original_text is None else row.original_text
+            row.text = original if text is None else text
+            row.original_text = None if row.text == original else original
+            s.commit()
+            return row.to_domain()
+
+    def items(self, meeting_id: int) -> list[Item]:
+        query = (
+            select(ItemRow, SegmentRow.start)
+            .join(SegmentRow, SegmentRow.id == ItemRow.segment_id)
+            .where(ItemRow.meeting_id == meeting_id)
+            .order_by(SegmentRow.start, ItemRow.id)
+        )
+        with self._new_session() as s:
+            return [
+                Item(
+                    id=row.id,
+                    kind=ItemKind(row.kind),
+                    text=row.text,
+                    quote=row.quote,
+                    segment_id=row.segment_id,
+                    owner=row.owner,
+                    due=row.due,
+                    done=row.done,
+                    start=start,
+                )
+                for row, start in s.execute(query)
+            ]
+
+    def mark_item(self, meeting_id: int, item_id: int, done: bool) -> bool:
+        with self._new_session() as s:
+            found = _changed(
+                s, update(ItemRow).where(ItemRow.id == item_id, ItemRow.meeting_id == meeting_id).values(done=done)
+            )
+            s.commit()
+            return found
 
     def segments_after(self, meeting_id: int, after_id: int, limit: int) -> list[Segment]:
         query = select(SegmentRow).where(SegmentRow.meeting_id == meeting_id, SegmentRow.id > after_id)
@@ -356,7 +415,12 @@ class SqlJobs:
             s.commit()
 
     def complete_summary(
-        self, job: SummaryJob, status: AnalysisStatus, summary: str | None = None, error: str | None = None
+        self,
+        job: SummaryJob,
+        status: AnalysisStatus,
+        summary: str | None = None,
+        error: str | None = None,
+        items: Sequence[NewItem] = (),
     ) -> Meeting | None:
         values: dict[str, Any] = {"analysis_status": status, "analysis_error": error, "analysis_claimed_by": None}
         if status == AnalysisStatus.done:  # si falla, se conserva el resumen anterior
@@ -364,9 +428,31 @@ class SqlJobs:
         with self._new_session() as s:
             if not _changed(s, self._own_summary(job).values(values)):
                 return None
+            if status == AnalysisStatus.done:
+                self._replace_items(s, job.meeting.id, items)
             s.commit()
             row = s.get(MeetingRow, job.meeting.id)
             return row.to_domain() if row else None
+
+    @staticmethod
+    def _replace_items(s: Session, meeting_id: int, items: Sequence[NewItem]) -> None:
+        """Al resumir otra vez, lo que ya estaba hecho sigue hecho."""
+        before = s.scalars(select(ItemRow).where(ItemRow.meeting_id == meeting_id)).all()
+        done = {(row.kind, fold(row.text)) for row in before if row.done}
+        s.execute(delete(ItemRow).where(ItemRow.meeting_id == meeting_id))
+        s.add_all(
+            ItemRow(
+                meeting_id=meeting_id,
+                segment_id=i.segment_id,
+                kind=i.kind,
+                text=i.text,
+                quote=i.quote,
+                owner=i.owner,
+                due=i.due,
+                done=(i.kind, fold(i.text)) in done,
+            )
+            for i in items
+        )
 
 
 class SqlAudit:

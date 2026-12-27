@@ -5,13 +5,13 @@ import logging
 from datetime import timedelta
 from pathlib import Path
 
-from transcriber.application.analysis import summarize
-from transcriber.application.export import export_meeting
+from transcriber.application.analysis import extract, summarize
+from transcriber.application.export import export
 from transcriber.application.leases import Heartbeat
 from transcriber.application.ports import ChunkJob, SummaryJob
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
-from transcriber.domain.models import AnalysisStatus, Chunk, Meeting, NewSegment, utcnow
+from transcriber.domain.models import AnalysisStatus, Chunk, NewItem, NewSegment, utcnow
 from transcriber.domain.transcription import RawSegment
 
 log = logging.getLogger("pipeline")
@@ -75,7 +75,7 @@ def close_meetings(rt: Runtime) -> int:
     """Reuniones terminadas sin trozos abiertos: exportan ya la transcripción, aunque luego falle el LLM."""
     ready = rt.jobs.close_transcribed()
     for meeting in ready:
-        export(meeting, rt)
+        export(rt, meeting)
     return len(ready)
 
 
@@ -99,25 +99,24 @@ def claim_summary(rt: Runtime) -> SummaryJob | None:
 def process_summary(job: SummaryJob, rt: Runtime) -> None:
     meeting_id = job.meeting.id
     summary = error = None
+    items: list[NewItem] = []
     try:
         analyzer = rt.analyzer()
         if analyzer is None:
             status = AnalysisStatus.skipped
         else:
             with Heartbeat(lambda: rt.jobs.renew_summary(job, utcnow())):
-                summary = summarize(rt.meetings.transcript(meeting_id), analyzer)
+                segments = rt.meetings.transcript(meeting_id)
+                summary = summarize(segments, analyzer)
+                items = extract(segments, analyzer)
             status = AnalysisStatus.done
     except Exception as exc:
         log.exception("Fallo en el análisis de la reunión %s", meeting_id)
         status, error = AnalysisStatus.failed, str(exc)[:500]
     # Si se borró la reunión o se pidió otro resumen mientras tanto, no se guarda.
-    meeting = rt.jobs.complete_summary(job, status, summary, error)
+    meeting = rt.jobs.complete_summary(job, status, summary, error, items)
     if meeting:
-        export(meeting, rt)
-
-
-def export(meeting: Meeting, rt: Runtime) -> None:
-    export_meeting(meeting, rt.meetings.transcript(meeting.id), rt.meetings.questions(meeting.id))
+        export(rt, meeting)
 
 
 # ------------------------------------------------------------------ vueltas del worker

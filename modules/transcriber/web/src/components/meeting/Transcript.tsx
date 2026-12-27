@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, FileText } from "lucide-react";
-import { fmtTs, SPEAKER, type Phase } from "../../format";
+import { SPEAKER, type Phase } from "../../format";
 import { fold } from "../../text";
 import type { Segment } from "../../types";
-import { Chip, Empty, highlight, SearchBox, Spinner } from "../ui";
+import { Chip, Empty, SearchBox, Spinner } from "../ui";
+import { Line } from "./Line";
+
+/** Una frase corregida a mano ya no es dudosa. */
+const isDoubtful = (s: Segment) => s.low_confidence && s.original_text == null;
 
 /** Las frases de la reunión. Con `follow`, baja sola hasta la última mientras no subas a leer algo anterior. */
 export function Transcript({
+  meetingId,
   segments,
   phase,
   focus = null,
   follow = false,
 }: {
+  meetingId: number;
   segments: Segment[];
   phase: Phase;
   focus?: number | null;
@@ -47,9 +53,9 @@ export function Transcript({
 
   const needle = fold(q.trim());
   const visible = segments.filter(
-    (s) => (!onlyDoubtful || s.low_confidence) && (!needle || fold(s.text).includes(needle)),
+    (s) => (!onlyDoubtful || isDoubtful(s)) && (!needle || fold(s.text).includes(needle)),
   );
-  const doubtful = segments.filter((s) => s.low_confidence).length;
+  const doubtful = segments.filter(isDoubtful).length;
 
   if (!segments.length) {
     return phase === "recording" || phase === "transcribing" ? (
@@ -81,14 +87,7 @@ export function Transcript({
           return (
             <div key={s.id} data-seg={s.id} className={`bubble-row from-${s.source} ${first ? "first" : ""}`}>
               {first && <div className="bubble-who">{SPEAKER[s.source] ?? s.source}</div>}
-              <div
-                className={`bubble ${s.low_confidence ? "doubtful" : ""}`}
-                title={s.low_confidence ? "Baja confianza: revisa esta frase" : undefined}
-              >
-                <span className="bubble-ts mono">{fmtTs(s.start)}</span>
-                <span>{needle ? highlight(s.text, needle) : s.text}</span>
-                {s.low_confidence && <AlertTriangle size={13} className="bubble-flag" aria-label="Frase dudosa" />}
-              </div>
+              <Line meetingId={meetingId} segment={s} query={needle} />
             </div>
           );
         })}

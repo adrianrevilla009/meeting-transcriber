@@ -1,4 +1,4 @@
-import type { Meeting, MeetingItem, Progress, SearchHit, Segment, SystemInfo } from "./types";
+import type { Item, Meeting, MeetingItem, Progress, SearchHit, Segment, SystemInfo } from "./types";
 
 const BASE = "/api";
 const TOKEN_KEY = "mt_token";
@@ -69,6 +69,8 @@ async function request<T>(path: string, init: RequestInit = {}, token = auth.get
 const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
+const patch = <T>(path: string, body: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(body) });
+
 export const api = {
   check: (token: string) => request<MeetingItem[]>("/meetings", {}, token),
   system: () => request<SystemInfo>("/system"),
@@ -79,6 +81,13 @@ export const api = {
   createMeeting: (title: string, project: string) => post<Meeting>("/meetings", { title, project }),
   uploadChunk: (id: number, form: FormData) =>
     request<unknown>(`/meetings/${id}/chunks`, { method: "POST", body: form, signal: AbortSignal.timeout(60_000) }),
+  changeMeeting: (id: number, change: { title?: string; project?: string }) =>
+    patch<Meeting>(`/meetings/${id}`, change),
+  items: (id: number) => request<Item[]>(`/meetings/${id}/items`),
+  markItem: (id: number, item: number, done: boolean) => patch<void>(`/meetings/${id}/items/${item}`, { done }),
+  /** `null` recupera lo que escribió Whisper. */
+  correct: (id: number, segment: number, text: string | null) =>
+    patch<Segment>(`/meetings/${id}/segments/${segment}`, { text }),
   finish: (id: number) => post<Meeting>(`/meetings/${id}/finish`),
   reanalyze: (id: number) => post<Meeting>(`/meetings/${id}/analyze`),
   retry: (id: number) => post<Meeting>(`/meetings/${id}/retry`),

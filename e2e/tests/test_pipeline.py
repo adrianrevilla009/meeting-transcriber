@@ -102,3 +102,20 @@ def test_unknown_meeting_and_bad_uploads_are_rejected(web: httpx.Client) -> None
         assert late.status_code == 409  # la reunión ya no admite audio
     finally:
         web.delete(f"/api/meetings/{mid}")
+
+
+def test_tasks_and_decisions_have_a_quote_and_the_invented_ones_are_dropped(
+    web: httpx.Client, meetings: list[int]
+) -> None:
+    mid = new_meeting(web, "E2E puntos")
+    meetings.append(mid)
+    upload(web, mid, 0, "Hola a todos.\nEntonces hay que llamar a Marta mañana.\nAl final decidimos usar Postgres.")
+    web.post(f"/api/meetings/{mid}/finish")
+    wait_done(web, mid)
+    items = web.get(f"/api/meetings/{mid}/items").json()
+    assert [(i["kind"], i["quote"]) for i in items] == [
+        ("task", "Entonces hay que llamar a Marta mañana."),
+        ("decision", "Al final decidimos usar Postgres."),
+    ]
+    markdown = web.get(f"/api/meetings/{mid}/transcript").text
+    assert "## Tareas" in markdown and "PUNTO-INVENTADO" not in markdown

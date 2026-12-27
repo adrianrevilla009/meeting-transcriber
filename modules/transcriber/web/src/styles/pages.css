@@ -380,6 +380,30 @@
   color: var(--muted);
   font-size: 12px;
 }
+.bubble-fix {
+  align-self: center;
+  min-width: 26px;
+  min-height: 26px;
+  margin: -4px -6px -4px 0;
+}
+@media (hover: hover) {
+  .bubble-fix {
+    opacity: 0;
+  }
+  .bubble:hover .bubble-fix,
+  .bubble-fix:focus-visible {
+    opacity: 1;
+  }
+}
+.bubble-edit {
+  display: grid;
+  gap: 8px;
+  width: min(560px, 78vw);
+}
+.bubble-edit textarea {
+  padding: 9px 13px;
+  resize: vertical;
+}
 .flash .bubble {
   animation: flash 2.4s ease-out;
 }
@@ -388,6 +412,68 @@
   40% {
     box-shadow: 0 0 0 3px var(--accent-text);
   }
+}
+
+.title-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.title-form .field:first-child {
+  flex: 1 1 280px;
+}
+
+/* Tareas, decisiones y fechas */
+.items {
+  display: grid;
+  gap: 20px;
+  max-width: 76ch;
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+}
+.items h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 16px;
+}
+.items ul {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.item {
+  display: flex;
+  gap: 10px;
+}
+.item > input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--accent);
+}
+.item-done label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.item-quote {
+  display: block;
+  width: 100%;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  text-align: left;
+}
+.item-quote:hover {
+  color: var(--accent-text);
 }
 
 .summary {

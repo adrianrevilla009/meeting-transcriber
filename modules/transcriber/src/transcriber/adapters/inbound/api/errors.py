@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from transcriber.domain.errors import MeetingNotFound, NotAllowedNow
+from transcriber.domain.errors import NotAllowedNow, NotFound
 
 
 class Problem(BaseModel):
@@ -28,8 +28,8 @@ def problem(status: int, detail: str) -> JSONResponse:
 
 
 def install_error_handlers(app: FastAPI) -> None:
-    @app.exception_handler(MeetingNotFound)
-    async def not_found(_: Request, exc: MeetingNotFound) -> JSONResponse:
+    @app.exception_handler(NotFound)
+    async def not_found(_: Request, exc: NotFound) -> JSONResponse:
         return problem(404, str(exc))
 
     @app.exception_handler(NotAllowedNow)

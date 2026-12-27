@@ -14,6 +14,7 @@ const seg = (id: number, start = id, text = `frase ${id}`): Segment => ({
   text,
   avg_logprob: -0.2,
   low_confidence: false,
+  original_text: null,
 });
 
 describe("mergeSegments", () => {

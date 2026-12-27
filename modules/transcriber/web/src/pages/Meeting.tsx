@@ -19,7 +19,9 @@ import {
 import { api } from "../api";
 import { assistant } from "../assistantApi";
 import { AssistantPanel } from "../components/AssistantPanel";
+import { Items } from "../components/meeting/Items";
 import { LiveView } from "../components/meeting/LiveView";
+import { MeetingTitle } from "../components/meeting/MeetingTitle";
 import { Stepper } from "../components/meeting/Stepper";
 import { Summary } from "../components/meeting/Summary";
 import { Transcript } from "../components/meeting/Transcript";
@@ -33,7 +35,7 @@ type Tab = "live" | "summary" | "transcript" | "assistant";
 
 export function Meeting() {
   const id = Number(useParams().id);
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -66,6 +68,7 @@ export function Meeting() {
   useEffect(() => {
     if (!phase) return;
     void qc.invalidateQueries({ queryKey: ["segments", id] });
+    void qc.invalidateQueries({ queryKey: ["items", id] });
     void qc.invalidateQueries({ queryKey: ["meetings"] });
   }, [phase, id, qc]);
 
@@ -97,6 +100,11 @@ export function Meeting() {
     { id: "transcript" as const, label: "Transcripción", icon: <FileText size={16} />, count: segments.length },
     { id: "assistant" as const, label: "Asistente", icon: <Bot size={16} /> },
   ];
+
+  const showLine = (segmentId: number) => {
+    setParams({ seg: String(segmentId) }, { replace: true });
+    setTab("transcript");
+  };
 
   const title = meetingTitle(m);
   const duration = fmtDuration(m.created_at, m.finished_at);
@@ -144,7 +152,7 @@ export function Meeting() {
 
       <header className="page-head">
         <div>
-          <h1>{title}</h1>
+          <MeetingTitle meeting={m} />
           <div className="meta">
             <StatusPill phase={phase} />
             <ProjectTag name={m.project} />
@@ -216,8 +224,13 @@ export function Meeting() {
           <LiveView meetingId={m.id} phase={phase} segments={segments} />
         ) : (
           <div className="card panel">
-            {tab === "summary" && <Summary meeting={m} phase={phase} />}
-            {tab === "transcript" && <Transcript segments={segments} phase={phase} focus={focus} />}
+            {tab === "summary" && (
+              <>
+                {!live && <Items meetingId={m.id} onQuote={showLine} />}
+                <Summary meeting={m} phase={phase} />
+              </>
+            )}
+            {tab === "transcript" && <Transcript meetingId={m.id} segments={segments} phase={phase} focus={focus} />}
             {tab === "assistant" && <AssistantPanel meetingId={m.id} />}
           </div>
         )}

@@ -4,7 +4,12 @@ const KEY = "mt_theme";
 
 export const theme = {
   get: (): Theme => {
-    const saved = localStorage.getItem(KEY);
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(KEY);
+    } catch {
+      /* almacenamiento no disponible: manda el sistema */
+    }
     return saved === "light" || saved === "dark" ? saved : "auto";
   },
   set: (value: Theme) => {

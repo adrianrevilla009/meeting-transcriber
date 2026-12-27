@@ -4,6 +4,8 @@ import enum
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+LABELS = {"mic": "Yo", "system": "Otros"}  # quién habla en cada fuente de audio
+
 
 def utcnow() -> datetime:
     return datetime.now(UTC)
@@ -60,7 +62,8 @@ class Chunk:
 
 @dataclass(frozen=True)
 class Segment:
-    """Una línea de la transcripción cruda. Inmutable: es la fuente de verdad."""
+    """Una línea de la transcripción. Lo que escribió Whisper no se pierde nunca: si alguien corrige la frase, queda en
+    `original_text`."""
 
     id: int
     meeting_id: int
@@ -71,6 +74,7 @@ class Segment:
     avg_logprob: float | None = None
     no_speech_prob: float | None = None
     low_confidence: bool = False
+    original_text: str | None = None  # solo si se ha corregido
 
 
 @dataclass(frozen=True)
@@ -99,6 +103,31 @@ class Question:
     ts: float  # segundos desde el inicio de la reunión
     origin: QuestionOrigin
     answer: str | None = None
+
+
+class ItemKind(enum.StrEnum):
+    task = "task"
+    decision = "decision"
+    date = "date"
+
+
+@dataclass(frozen=True)
+class NewItem:
+    """Tarea, decisión o fecha sacada de la reunión. `quote` está literalmente en la transcripción, en `segment_id`."""
+
+    kind: ItemKind
+    text: str
+    quote: str
+    segment_id: int
+    owner: str | None = None  # quién se encarga
+    due: str | None = None  # para cuándo, con las palabras que se usaron
+
+
+@dataclass(frozen=True)
+class Item(NewItem):
+    id: int = 0
+    start: float = 0.0  # cuándo se dijo
+    done: bool = False
 
 
 @dataclass(frozen=True)
