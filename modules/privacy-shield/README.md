@@ -22,11 +22,10 @@ irreversible certificada.
 
 ```bash
 cd modules/privacy-shield
-pip install -e ".[ner,dev]"
-python -m spacy download es_core_news_md     # modelo NER español
+uv sync --extra ner --extra dev               # incluye el modelo NER español
 cp .env.example .env                          # ANON_API_TOKEN, claves de los proveedores…
 cp config/glossary.example.yaml config/glossary.yaml
-uvicorn --factory privacy_shield.bootstrap.api:create --port 8100
+uv run uvicorn --factory privacy_shield.bootstrap.api:create --port 8100
 ```
 
 Con Docker (desde la raíz del repo): `docker compose --profile shield up -d --build privacy-shield` o `make shield-up`.

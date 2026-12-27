@@ -12,7 +12,7 @@ modules/
     web/  agent/  scripts/  tests/
   privacy-shield/       Módulo 2: proxy de ofuscación para datos que salen al exterior (ver su README)
   realtime-assistant/   Módulo 3: asistente en vivo (detecta preguntas y sugiere respuestas vía privacy-shield)
-docs/                   Arquitectura y convenciones comunes
+docs/                   Arquitectura, decisiones (ADR) y estado del plan
 docker-compose.yml, Makefile, .env   Orquestación común
 ```
 
@@ -103,13 +103,17 @@ Para medir el efecto de cada cambio: `scripts/eval_wer.py` (ver abajo).
 
 El audio de prueba (`modules/transcriber/tests/fixtures/speech_es.wav`) es voz sintética en español con su guion exacto
 (`speech_es.txt`); se regenera con `powershell -File modules/transcriber/tests/fixtures/make_speech.ps1`.
-GitHub Actions ejecuta `make test` en cada push; los e2e se lanzan en local porque necesitan los modelos.
+El CI ejecuta lo mismo que `make gate`, y además construye las imágenes y prueba los tres módulos juntos con modelos
+falsos. Los e2e con modelos reales se lanzan en local.
 
 ## Desarrollo
 ```bash
-make test        # crea modules/transcriber/.venv con uv e instala dependencias la primera vez
+make hooks       # una vez: pasa el control de calidad antes de cada push
+make gate        # todo el control de calidad, igual que el CI (necesita uv y Node 24)
+make format      # da formato al código
 make web-dev     # frontal con recarga en caliente
 ```
+Cómo se trabaja aquí: [CLAUDE.md](CLAUDE.md). Decisiones: [docs/adr](docs/adr/README.md). Estado: [docs/plan/state.md](docs/plan/state.md).
 Variables de entorno `MT_*` en `modules/transcriber/src/transcriber/config.py`.
 
 ### Cambiar el esquema de la base de datos

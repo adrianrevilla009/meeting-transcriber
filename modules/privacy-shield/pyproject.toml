@@ -62,6 +62,17 @@ fail_under = 90
 show_missing = true
 skip_covered = true
 
+# Pruebas de mutación del núcleo que decide qué sale y qué no (`make mutation`).
+[tool.mutmut]
+source_paths = [
+    "src/privacy_shield/application/deanonymizer.py",
+    "src/privacy_shield/application/leak_guard.py",
+    "src/privacy_shield/application/matching.py",
+    "src/privacy_shield/application/pseudonymizer.py",
+]
+pytest_add_cli_args_test_selection = ["tests/unit", "tests/leakage"]
+also_copy = ["config", "eval", "src"]
+
 [tool.ruff]
 line-length = 120
 target-version = "py312"
