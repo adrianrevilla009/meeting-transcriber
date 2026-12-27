@@ -54,7 +54,7 @@ def anon(env):
 
 @pytest.fixture
 def session(env):
-    with bootstrap.get_runtime().session() as s:
+    with database.new_session() as s:
         yield s
 
 

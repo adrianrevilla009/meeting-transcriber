@@ -1,7 +1,5 @@
+from collections.abc import Sequence
 from pathlib import Path
-
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from transcriber.config import get_settings
 from transcriber.domain.models import Meeting, Segment
@@ -14,10 +12,7 @@ def fmt_ts(seconds: float) -> str:
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def render_markdown(session: Session, meeting: Meeting) -> str:
-    segments = session.scalars(
-        select(Segment).where(Segment.meeting_id == meeting.id).order_by(Segment.start, Segment.id)
-    ).all()
+def render_markdown(meeting: Meeting, segments: Sequence[Segment]) -> str:
     lines = [
         f"# {meeting.title or 'Reunión ' + str(meeting.id)}",
         "",
@@ -38,9 +33,9 @@ def render_markdown(session: Session, meeting: Meeting) -> str:
     return "\n".join(lines)
 
 
-def export_meeting(session: Session, meeting: Meeting) -> Path:
+def export_meeting(meeting: Meeting, segments: Sequence[Segment]) -> Path:
     s = get_settings()
     s.export_dir.mkdir(parents=True, exist_ok=True)
     path = s.export_dir / f"meeting_{meeting.id}.md"
-    path.write_text(render_markdown(session, meeting), encoding="utf-8")
+    path.write_text(render_markdown(meeting, segments), encoding="utf-8")
     return path

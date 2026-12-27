@@ -8,7 +8,7 @@ from tests.helpers import drain, new_meeting, upload
 from transcriber.adapters.inbound.api import app as api_app
 from transcriber.adapters.outbound.analysis import ollama as ollama_adapter
 from transcriber.adapters.outbound.analysis.fake import FakeAnalyzer
-from transcriber.domain.models import AuditLog, Chunk
+from transcriber.adapters.outbound.persistence.tables import AuditRow, ChunkRow
 
 PROTECTED = [
     ("get", "/meetings"),
@@ -83,7 +83,7 @@ def test_uploaded_file_stays_inside_audio_dir(client, env, session):
         data={"seq": 0, "source": "mic"},
     )
     assert r.status_code == 202
-    path = session.scalars(select(Chunk.path)).one()
+    path = session.scalars(select(ChunkRow.path)).one()
     from pathlib import Path
 
     assert Path(path).resolve().is_relative_to((env / "audio").resolve())
@@ -174,7 +174,7 @@ def test_progress_counts_by_status(client, session):
     mid = new_meeting(client)
     for i in range(3):
         upload(client, mid, i, f"frase {i}", offset=i * 45)
-    chunk = session.scalars(select(Chunk).order_by(Chunk.id)).first()
+    chunk = session.scalars(select(ChunkRow).order_by(ChunkRow.id)).first()
     chunk.status = "failed"
     session.commit()
     p = client.get(f"/meetings/{mid}/progress").json()
@@ -192,7 +192,7 @@ def test_audit_log_records_requests_but_not_health(client, anon, session):
     client.get("/meetings")
     anon.get("/meetings")
     anon.get("/health")
-    rows = session.scalars(select(AuditLog).order_by(AuditLog.id)).all()
+    rows = session.scalars(select(AuditRow).order_by(AuditRow.id)).all()
     assert [(r.method, r.path, r.status) for r in rows] == [("GET", "/meetings", 200), ("GET", "/meetings", 401)]
 
 

@@ -99,7 +99,7 @@ layers = [
 name = "Dominio y aplicación no conocen frameworks ni proveedores"
 type = "forbidden"
 source_modules = ["transcriber.domain", "transcriber.application"]
-forbidden_modules = ["fastapi", "starlette", "uvicorn", "httpx", "faster_whisper"]
+forbidden_modules = ["fastapi", "starlette", "uvicorn", "httpx", "faster_whisper", "sqlalchemy", "alembic"]
 
 [[tool.importlinter.contracts]]
 name = "Los adaptadores no se importan entre sí"

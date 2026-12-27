@@ -2,15 +2,16 @@
 recibe un `Runtime` ya cableado (ver transcriber.bootstrap)."""
 
 import logging
+from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
+from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
-from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
 
-from transcriber.adapters.inbound.api.deps import Auth, get_runtime, get_session
+from transcriber.adapters.inbound.api.deps import Auth, Rt
+from transcriber.adapters.inbound.api.errors import PROBLEMS, install_error_handlers
 from transcriber.adapters.inbound.api.schemas import (
     ChunkOut,
     MeetingCreate,
@@ -20,78 +21,64 @@ from transcriber.adapters.inbound.api.schemas import (
     SegmentOut,
     SystemInfo,
 )
+from transcriber.application import meetings
 from transcriber.application.export import render_markdown
-from transcriber.application.pipeline import request_analysis, retry_failed_chunks
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
-from transcriber.domain.models import (
-    AuditLog,
-    Chunk,
-    ChunkStatus,
-    Meeting,
-    MeetingStatus,
-    Segment,
-    utcnow,
-)
+from transcriber.domain.models import Chunk, Meeting, Progress, Segment
 
 log = logging.getLogger("api")
 MAX_CHUNK_BYTES = 50 * 1024 * 1024
+Source = Literal["mic", "system", "mix"]
+TRANSCRIPT: dict[int | str, dict[str, Any]] = {
+    200: {
+        "content": {
+            "text/markdown": {"schema": {"type": "string"}},
+            "application/json": {"schema": {"type": "array", "items": {"$ref": "#/components/schemas/SegmentOut"}}},
+        }
+    }
+}
 
-router = APIRouter()
+public = APIRouter()
+router = APIRouter(dependencies=[Auth], responses=PROBLEMS)
 
 
 def create_app(rt: Runtime) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        rt.init_db()
+        await run_in_threadpool(rt.init_db)
         yield
 
     app = FastAPI(title="Meeting Transcriber", version="0.1.0", lifespan=lifespan)
     app.state.runtime = rt
 
     @app.middleware("http")
-    async def audit(request: Request, call_next):
+    async def audit(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
         response = await call_next(request)
         if request.url.path != "/health":
+            client = request.client.host if request.client else ""
             try:
-                with rt.session() as s:
-                    s.add(
-                        AuditLog(
-                            method=request.method,
-                            path=request.url.path[:300],
-                            status=response.status_code,
-                            client=request.client.host if request.client else "",
-                        )
-                    )
-                    s.commit()
+                await run_in_threadpool(rt.audit.record, request.method, request.url.path, response.status_code, client)
             except Exception:
                 log.exception("No se pudo escribir el log de auditoría")
         return response
 
+    install_error_handlers(app)
+    app.include_router(public)
     app.include_router(router)
     return app
 
 
-def _meeting(session: Session, meeting_id: int) -> Meeting:
-    m = session.get(Meeting, meeting_id)
-    if not m:
-        raise HTTPException(404, "Reunión no encontrada")
-    return m
-
-
-@router.get("/health")
-def health():
+@public.get("/health")
+def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@router.get("/system", response_model=SystemInfo, dependencies=[Auth])
-def system_info(session: Session = Depends(get_session), rt: Runtime = Depends(get_runtime)):
+@router.get("/system", response_model=SystemInfo)
+def system_info(rt: Rt) -> SystemInfo:
     """Modelos configurados, estado de Ollama y cola de trozos pendientes (para el frontal)."""
     s = get_settings()
     llm = rt.llm_status()
-    queue = session.scalar(
-        select(func.count()).select_from(Chunk).where(Chunk.status.in_([ChunkStatus.pending, ChunkStatus.processing]))
-    )
     return SystemInfo(
         whisper_model=s.whisper_model,
         whisper_language=s.whisper_language,
@@ -99,151 +86,102 @@ def system_info(session: Session = Depends(get_session), rt: Runtime = Depends(g
         ollama_model=s.ollama_model,
         ollama_reachable=llm.reachable,
         ollama_model_installed=llm.model_installed,
-        queue=queue or 0,
+        queue=rt.meetings.queue_length(),
     )
 
 
-@router.post("/meetings", response_model=MeetingOut, status_code=201, dependencies=[Auth])
-def create_meeting(body: MeetingCreate, session: Session = Depends(get_session)):
-    m = Meeting(title=body.title, project=body.project)
-    session.add(m)
-    session.commit()
-    return m
+# ------------------------------------------------------------------ reuniones
+@router.post("/meetings", response_model=MeetingOut, status_code=201)
+def create_meeting(body: MeetingCreate, rt: Rt) -> Meeting:
+    return rt.meetings.create(body.title, body.project)
 
 
-@router.get("/meetings", response_model=list[MeetingOut], dependencies=[Auth])
-def list_meetings(project: str | None = None, session: Session = Depends(get_session)):
-    q = select(Meeting).order_by(Meeting.id.desc())
-    if project:
-        q = q.where(Meeting.project == project)
-    return session.scalars(q).all()
+@router.get("/meetings", response_model=list[MeetingOut])
+def list_meetings(rt: Rt, project: str | None = None) -> list[Meeting]:
+    return rt.meetings.list_all(project)
 
 
-@router.get("/meetings/{meeting_id}", response_model=MeetingOut, dependencies=[Auth])
-def get_meeting(meeting_id: int, session: Session = Depends(get_session)):
-    return _meeting(session, meeting_id)
+@router.get("/meetings/{meeting_id}", response_model=MeetingOut)
+def get_meeting(meeting_id: int, rt: Rt) -> Meeting:
+    return meetings.get(rt, meeting_id)
 
 
-@router.get("/meetings/{meeting_id}/progress", response_model=MeetingProgress, dependencies=[Auth])
-def meeting_progress(meeting_id: int, session: Session = Depends(get_session)):
-    _meeting(session, meeting_id)
-    counts = {
-        st.value: n
-        for st, n in session.execute(
-            select(Chunk.status, func.count()).where(Chunk.meeting_id == meeting_id).group_by(Chunk.status)
-        ).all()
-    }
-    return MeetingProgress(
-        chunks_total=sum(counts.values()),
-        chunks_pending=counts.get("pending", 0),
-        chunks_processing=counts.get("processing", 0),
-        chunks_done=counts.get("done", 0),
-        chunks_failed=counts.get("failed", 0),
-        segments=session.scalar(select(func.count()).select_from(Segment).where(Segment.meeting_id == meeting_id)) or 0,
-    )
+@router.get("/meetings/{meeting_id}/progress", response_model=MeetingProgress)
+def meeting_progress(meeting_id: int, rt: Rt) -> Progress:
+    meetings.get(rt, meeting_id)
+    return rt.meetings.progress(meeting_id)
 
 
-@router.post("/meetings/{meeting_id}/chunks", response_model=ChunkOut, status_code=202, dependencies=[Auth])
-async def upload_chunk(
+@router.post("/meetings/{meeting_id}/chunks", response_model=ChunkOut, status_code=202)
+def upload_chunk(
     meeting_id: int,
-    file: UploadFile = File(...),
-    seq: int = Form(..., ge=0),
-    offset_seconds: float = Form(0.0, ge=0),
-    source: str = Form("mix"),
-    session: Session = Depends(get_session),
-    rt: Runtime = Depends(get_runtime),
-):
-    m = _meeting(session, meeting_id)
-    if source not in {"mic", "system", "mix"}:
-        raise HTTPException(422, "source debe ser mic, system o mix")
-    same = select(Chunk).where(Chunk.meeting_id == meeting_id, Chunk.source == source, Chunk.seq == seq)
-    if known := session.scalars(same).first():
-        return known  # reintento de un trozo que ya llegó: no se guarda dos veces
-    if m.status != MeetingStatus.recording:
-        raise HTTPException(409, "La reunión ya no admite audio")
-    data = await file.read(MAX_CHUNK_BYTES + 1)
-    if len(data) > MAX_CHUNK_BYTES:
-        raise HTTPException(413, "Trozo demasiado grande")
+    rt: Rt,
+    file: Annotated[UploadFile, File()],
+    seq: Annotated[int, Form(ge=0)],
+    offset_seconds: Annotated[float, Form(ge=0)] = 0.0,
+    source: Annotated[Source, Form()] = "mix",
+) -> Chunk:
+    """Sube un trozo de audio. Repetirlo (mismo origen y número) lo guarda una sola vez."""
+
+    def read() -> bytes:
+        data = file.file.read(MAX_CHUNK_BYTES + 1)
+        if len(data) > MAX_CHUNK_BYTES:
+            raise HTTPException(413, "Trozo demasiado grande")
+        return data
+
     suffix = "." + (file.filename or "x.wav").rsplit(".", 1)[-1]
-    path = rt.audio.path_for(meeting_id, seq, source, suffix)
-    path.write_bytes(data)
-    chunk = Chunk(meeting_id=meeting_id, seq=seq, source=source, offset_seconds=offset_seconds, path=str(path))
-    session.add(chunk)
-    try:
-        session.commit()
-    except IntegrityError:  # dos envíos del mismo trozo a la vez: gana el primero
-        session.rollback()
-        return session.scalars(same).one()
-    return chunk
+    return meetings.add_chunk(rt, meeting_id, source, seq, offset_seconds, suffix, read)
 
 
-@router.post("/meetings/{meeting_id}/finish", response_model=MeetingOut, dependencies=[Auth])
-def finish_meeting(meeting_id: int, session: Session = Depends(get_session)):
-    m = _meeting(session, meeting_id)
-    if m.status == MeetingStatus.recording:
-        m.status = MeetingStatus.finished
-        m.finished_at = utcnow()
-        session.commit()
-    return m
+@router.post("/meetings/{meeting_id}/finish", response_model=MeetingOut)
+def finish_meeting(meeting_id: int, rt: Rt) -> Meeting:
+    return meetings.finish(rt, meeting_id)
 
 
-@router.get("/meetings/{meeting_id}/transcript", dependencies=[Auth])
-def transcript(
-    meeting_id: int, format: str = Query("md", pattern="^(md|json)$"), session: Session = Depends(get_session)
-):
-    m = _meeting(session, meeting_id)
-    if format == "md":
-        return PlainTextResponse(render_markdown(session, m), media_type="text/markdown; charset=utf-8")
-    segs = session.scalars(select(Segment).where(Segment.meeting_id == m.id).order_by(Segment.start)).all()
-    return [SegmentOut.model_validate(s) for s in segs]
+@router.get("/meetings/{meeting_id}/transcript", response_model=None, responses=TRANSCRIPT)
+def transcript(meeting_id: int, rt: Rt, format: Literal["md", "json"] = "md") -> Response | list[SegmentOut]:
+    """Resumen y transcripción en Markdown o, con `format=json`, las líneas de la transcripción."""
+    meeting = meetings.get(rt, meeting_id)
+    segments = rt.meetings.transcript(meeting_id)
+    if format == "json":
+        return [SegmentOut.model_validate(s) for s in segments]
+    return PlainTextResponse(render_markdown(meeting, segments), media_type="text/markdown; charset=utf-8")
 
 
-@router.get("/meetings/{meeting_id}/segments", response_model=list[SegmentOut], dependencies=[Auth])
+@router.get("/meetings/{meeting_id}/segments", response_model=list[SegmentOut])
 def segments_after(
     meeting_id: int,
-    after_id: int = Query(0, ge=0),
-    limit: int = Query(200, ge=1, le=1000),
-    session: Session = Depends(get_session),
-):
-    """Segmentos nuevos (id > after_id) en orden de aparición: lo usa el asistente en vivo para seguir la reunión."""
-    _meeting(session, meeting_id)
-    query = select(Segment).where(Segment.meeting_id == meeting_id, Segment.id > after_id)
-    return session.scalars(query.order_by(Segment.id).limit(limit)).all()
+    rt: Rt,
+    after_id: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 200,
+) -> list[Segment]:
+    """Segmentos nuevos (id > after_id) en orden de aparición: sirve para seguir una reunión en directo."""
+    meetings.get(rt, meeting_id)
+    return rt.meetings.segments_after(meeting_id, after_id, limit)
 
 
-@router.post("/meetings/{meeting_id}/analyze", response_model=MeetingOut, status_code=202, dependencies=[Auth])
-def reanalyze(meeting_id: int, session: Session = Depends(get_session)):
+@router.post("/meetings/{meeting_id}/analyze", response_model=MeetingOut, status_code=202)
+def reanalyze(meeting_id: int, rt: Rt) -> Meeting:
     """Pide un resumen nuevo: lo hace el worker cuando la transcripción esté completa."""
-    m = _meeting(session, meeting_id)
-    if m.status == MeetingStatus.recording:
-        raise HTTPException(409, "La reunión sigue en curso")
-    request_analysis(m)
-    session.commit()
-    return m
+    return meetings.summarize_again(rt, meeting_id)
 
 
-@router.post("/meetings/{meeting_id}/retry", response_model=MeetingOut, status_code=202, dependencies=[Auth])
-def retry(meeting_id: int, session: Session = Depends(get_session)):
+@router.post("/meetings/{meeting_id}/retry", response_model=MeetingOut, status_code=202)
+def retry(meeting_id: int, rt: Rt) -> Meeting:
     """Vuelve a intentar los trozos cuya transcripción falló."""
-    m = _meeting(session, meeting_id)
-    if not retry_failed_chunks(session, m):
-        raise HTTPException(409, "No hay fragmentos que reintentar")
-    return m
+    return meetings.retry(rt, meeting_id)
 
 
-@router.delete("/meetings/{meeting_id}", status_code=204, dependencies=[Auth])
-def delete_meeting(meeting_id: int, session: Session = Depends(get_session), rt: Runtime = Depends(get_runtime)):
-    m = _meeting(session, meeting_id)
-    for c in m.chunks:
-        rt.audio.delete(c.path)
-    session.delete(m)
-    session.commit()
+@router.delete("/meetings/{meeting_id}", status_code=204)
+def delete_meeting(meeting_id: int, rt: Rt) -> None:
+    meetings.delete(rt, meeting_id)
 
 
-@router.get("/search", response_model=list[SearchHit], dependencies=[Auth])
-def search(q: str = Query(..., min_length=2), limit: int = Query(50, le=200), session: Session = Depends(get_session)):
-    like = f"%{q}%"
-    rows = session.scalars(
-        select(Segment).where(Segment.text.ilike(like)).order_by(Segment.meeting_id.desc(), Segment.start).limit(limit)
-    ).all()
-    return [SearchHit(meeting_id=s.meeting_id, segment_id=s.id, start=s.start, text=s.text) for s in rows]
+@router.get("/search", response_model=list[SearchHit])
+def search(
+    rt: Rt, q: Annotated[str, Query(min_length=2, max_length=200)], limit: Annotated[int, Query(ge=1, le=200)] = 50
+) -> list[SearchHit]:
+    return [
+        SearchHit(meeting_id=s.meeting_id, segment_id=s.id, start=s.start, text=s.text)
+        for s in rt.meetings.search(q, limit)
+    ]

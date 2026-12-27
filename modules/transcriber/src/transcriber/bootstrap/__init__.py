@@ -6,6 +6,7 @@ Cambiar de proveedor (otro LLM, otro transcriptor, otro almacén) = escribir un 
 from transcriber.adapters.outbound.analysis.fake import FakeAnalyzer
 from transcriber.adapters.outbound.analysis.ollama import OllamaAnalyzer, ollama_status
 from transcriber.adapters.outbound.persistence import database
+from transcriber.adapters.outbound.persistence.repositories import SqlAudit, SqlJobs, SqlMeetings
 from transcriber.adapters.outbound.storage.audio_fs import FsAudioStore
 from transcriber.adapters.outbound.transcription.fake import FakeTranscriber
 from transcriber.adapters.outbound.transcription.faster_whisper import FasterWhisperTranscriber
@@ -45,8 +46,10 @@ def get_runtime() -> Runtime:
     global _runtime
     if _runtime is None:
         _runtime = Runtime(
-            session=database.new_session,
             init_db=database.init_db,
+            meetings=SqlMeetings(database.new_session),
+            jobs=SqlJobs(database.new_session),
+            audit=SqlAudit(database.new_session),
             audio=FsAudioStore(),
             transcriber=get_transcriber,
             analyzer=get_analyzer,

@@ -42,9 +42,9 @@ Cada capa solo puede importar las de su derecha. Se comprueba en CI con `lint-im
 2. **Sin frameworks en el núcleo**: `domain` y `application` no importan `fastapi`, `httpx`, `faster_whisper`...
 3. **Adaptadores independientes**: un adaptador nunca importa otro; solo se conocen en `bootstrap`.
 
-Compromiso asumido: SQLAlchemy se permite en `domain`/`application` (las entidades son modelos ORM y los casos
-de uso reciben una `Session`). Si un módulo necesitara cambiar de motor de persistencia, se introduciría un
-puerto de repositorio solo entonces.
+Las entidades del dominio son `dataclass` sin nada de base de datos. Las tablas y SQLAlchemy viven solo en
+`adapters/outbound/persistence`, detrás de repositorios en los que cada método es una operación completa: los casos de uso
+no ven sesiones ni transacciones (ver [ADR 0005](adr/0005-repositorios-en-lugar-de-sesiones.md)).
 
 ### Cómo se cambian las cosas
 
@@ -57,9 +57,9 @@ puerto de repositorio solo entonces.
 
 ### Inyección de dependencias
 
-`application.runtime.Runtime` agrupa las dependencias ya cableadas (sesión de BD, almacén, transcriptor,
-analizador). `bootstrap` lo construye; la API, el worker y los tests lo reciben. Los casos de uso son funciones
-que reciben `session` y `rt`, sin estado global.
+`application.runtime.Runtime` agrupa las dependencias ya cableadas (repositorios, cola, almacén de audio, transcriptor,
+analizador). `bootstrap` lo construye; la API, el worker y los tests lo reciben. Los casos de uso son funciones que
+reciben `rt`, sin estado global.
 
 ## Convenciones comunes
 

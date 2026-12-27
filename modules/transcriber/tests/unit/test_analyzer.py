@@ -102,7 +102,7 @@ def test_get_analyzer_by_config(env, set_env, name, cls):
 
 
 def _segs(texts):
-    return [Segment(id=i, meeting_id=1, start=i, end=i + 1, text=t) for i, t in enumerate(texts)]
+    return [Segment(id=i, meeting_id=1, source="mix", start=i, end=i + 1, text=t) for i, t in enumerate(texts)]
 
 
 def test_windows_fit_in_budget_and_overlap_two_segments():

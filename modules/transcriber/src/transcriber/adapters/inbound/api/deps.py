@@ -1,8 +1,7 @@
 import hmac
-from collections.abc import Iterator
+from typing import Annotated
 
 from fastapi import Depends, Header, HTTPException, Request, status
-from sqlalchemy.orm import Session
 
 from transcriber.application.runtime import Runtime
 from transcriber.config import UNSET_TOKEN, get_settings
@@ -26,6 +25,4 @@ def get_runtime(request: Request) -> Runtime:
     return rt
 
 
-def get_session(rt: Runtime = Depends(get_runtime)) -> Iterator[Session]:
-    with rt.session() as session:
-        yield session
+Rt = Annotated[Runtime, Depends(get_runtime)]
