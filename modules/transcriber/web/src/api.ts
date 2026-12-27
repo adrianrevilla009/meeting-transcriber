@@ -78,7 +78,7 @@ export const api = {
   progress: (id: number) => request<Progress>(`/meetings/${id}/progress`),
   createMeeting: (title: string, project: string) => post<Meeting>("/meetings", { title, project }),
   uploadChunk: (id: number, form: FormData) =>
-    request<unknown>(`/meetings/${id}/chunks`, { method: "POST", body: form }),
+    request<unknown>(`/meetings/${id}/chunks`, { method: "POST", body: form, signal: AbortSignal.timeout(60_000) }),
   finish: (id: number) => post<Meeting>(`/meetings/${id}/finish`),
   reanalyze: (id: number) => post<Meeting>(`/meetings/${id}/analyze`),
   retry: (id: number) => post<Meeting>(`/meetings/${id}/retry`),

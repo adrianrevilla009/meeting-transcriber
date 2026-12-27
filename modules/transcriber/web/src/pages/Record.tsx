@@ -164,11 +164,12 @@ function Live() {
   const { stats } = rec;
 
   const stop = async () => {
-    const id = await rec.stop();
+    const ended = await rec.stop();
     void qc.invalidateQueries({ queryKey: ["meetings"] });
-    if (id) {
-      toast("Grabación terminada. Transcribiendo…", "ok");
-      navigate(`/meetings/${id}`);
+    if (ended) {
+      if (ended.sent) toast("Grabación terminada. Transcribiendo…", "ok");
+      else toast("El audio está guardado y se sigue enviando en segundo plano", "info");
+      navigate(`/meetings/${ended.id}`);
     }
   };
 
@@ -224,7 +225,7 @@ function Live() {
         )}
         {stats.failed > 0 && (
           <div className="text-err">
-            <AlertTriangle size={14} /> {stats.failed} fallidos
+            <AlertTriangle size={14} /> {stats.failed} rechazados
           </div>
         )}
       </div>

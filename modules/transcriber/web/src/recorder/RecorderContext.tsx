@@ -1,15 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../api";
 import { assistant } from "../assistantApi";
+import { useToast } from "../components/Toasts";
 import type { Meeting } from "../types";
-import {
-  CHUNK_SECONDS,
-  LIVE_CHUNK_SECONDS,
-  SourceCapture,
-  Uploader,
-  workletModuleUrl,
-  type UploadStats,
-} from "./engine";
+import { CHUNK_SECONDS, LIVE_CHUNK_SECONDS, SourceCapture, workletModuleUrl } from "./engine";
+import { EMPTY_STATS, Outbox, type UploadStats } from "./outbox";
+import { defaultStore, type ChunkStore } from "./store";
 
 export type RecorderPhase = "idle" | "starting" | "recording" | "stopping";
 
@@ -34,13 +30,26 @@ interface RecorderState {
   error: string | null;
 }
 
+/** Grabación que se está terminando de enviar en segundo plano. */
+export interface PendingUpload {
+  meetingId: number;
+  title: string;
+  /** La recuperamos de una sesión que se cerró sin terminar. */
+  recovered: boolean;
+}
+
 interface RecorderApi extends RecorderState {
+  pending: PendingUpload[];
   start: (o: StartOptions) => Promise<void>;
-  stop: () => Promise<number | null>;
+  /** `sent` es false si aún queda audio por enviar: sigue en segundo plano. */
+  stop: () => Promise<{ id: number; sent: boolean } | null>;
   dismissError: () => void;
 }
 
-const EMPTY_STATS: UploadStats = { sent: 0, queued: 0, failed: 0, retrying: false, secondsSent: 0 };
+/** Cada cuánto se guarda una copia del trozo a medio llenar: lo máximo que se pierde si el navegador se cierra. */
+const DRAFT_MS = 5000;
+/** Al terminar, cuánto se espera al envío antes de seguir en segundo plano. */
+const FINISH_WAIT_MS = 15_000;
 const INITIAL: RecorderState = {
   phase: "idle",
   meeting: null,
@@ -53,6 +62,8 @@ const INITIAL: RecorderState = {
   error: null,
 };
 
+const NO_STORE = "El navegador no deja guardar una copia del audio: no cierres esta pestaña hasta terminar la reunión.";
+
 const Ctx = createContext<RecorderApi | null>(null);
 
 function describeMediaError(e: unknown): string {
@@ -63,9 +74,11 @@ function describeMediaError(e: unknown): string {
   return e instanceof Error ? e.message : "No se pudo iniciar la grabación.";
 }
 
-export function RecorderProvider({ children }: { children: ReactNode }) {
+export function RecorderProvider({ children, store }: { children: ReactNode; store?: ChunkStore }) {
   const [state, setState] = useState<RecorderState>(INITIAL);
-  const rt = useRef<{ ctx?: AudioContext; streams: MediaStream[]; captures: SourceCapture[]; uploader?: Uploader }>({
+  const [pending, setPending] = useState<PendingUpload[]>([]);
+  const toast = useToast();
+  const rt = useRef<{ ctx?: AudioContext; streams: MediaStream[]; captures: SourceCapture[]; drafts?: number }>({
     streams: [],
     captures: [],
   });
@@ -73,101 +86,141 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
   const patch = (p: Partial<RecorderState>) => setState((s) => ({ ...s, ...p }));
   const warn = (w: string) => setState((s) => ({ ...s, warnings: [...s.warnings, w] }));
 
+  // Una sola bandeja por sesión: sigue enviando aunque se navegue o empiece otra grabación.
+  const [outbox] = useState(
+    () =>
+      new Outbox(store ?? defaultStore(), {
+        onStats: (id, stats) => setState((s) => (s.meeting?.id === id ? { ...s, stats } : s)),
+        onStoreError: () =>
+          setState((s) => (s.warnings.includes(NO_STORE) ? s : { ...s, warnings: [...s.warnings, NO_STORE] })),
+      }),
+  );
+
+  const track = useCallback((p: PendingUpload, sent: Promise<void>) => {
+    setPending((all) => [...all, p]);
+    void sent.then(() => setPending((all) => all.filter((x) => x.meetingId !== p.meetingId)));
+  }, []);
+
+  // Al abrir la web, envía y cierra lo que otra sesión dejó a medias.
+  useEffect(() => {
+    void outbox.resume().then((found) => {
+      for (const { recording, sent } of found) {
+        track({ ...recording, recovered: true }, sent);
+        void sent.then(() =>
+          toast(`Grabación recuperada: ${recording.title || `reunión #${recording.meetingId}`}`, "ok"),
+        );
+      }
+    });
+    const online = () => outbox.retryNow();
+    window.addEventListener("online", online);
+    return () => window.removeEventListener("online", online);
+  }, [outbox, toast, track]);
+
   const teardown = () => {
+    clearInterval(rt.current.drafts);
     rt.current.streams.forEach((s) => s.getTracks().forEach((t) => t.stop()));
     void rt.current.ctx?.close().catch(() => undefined);
     rt.current = { streams: [], captures: [] };
   };
 
-  const start = useCallback(async (o: StartOptions) => {
-    setState({ ...INITIAL, phase: "starting" });
-    let meeting: Meeting | null = null;
-    try {
-      const streams: { mic?: MediaStream; system?: MediaStream } = {};
-      if (o.mic) {
-        streams.mic = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        });
-        rt.current.streams.push(streams.mic);
-      }
-      if (o.system) {
-        try {
-          const display = await navigator.mediaDevices.getDisplayMedia({
-            video: true,
-            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-            systemAudio: "include",
-            selfBrowserSurface: "exclude",
-          } as unknown as DisplayMediaStreamOptions);
-          rt.current.streams.push(display);
-          const tracks = display.getAudioTracks();
-          if (tracks.length) {
-            streams.system = new MediaStream(tracks);
-            tracks[0].addEventListener("ended", () =>
-              warn("Se dejó de compartir la pantalla: el audio de los demás ya no se está grabando."),
-            );
-          } else {
-            warn('No se compartió el audio del sistema. Marca "Compartir audio del sistema" al elegir la pantalla.');
+  const start = useCallback(
+    async (o: StartOptions) => {
+      setState({ ...INITIAL, phase: "starting" });
+      let meeting: Meeting | null = null;
+      try {
+        const streams: { mic?: MediaStream; system?: MediaStream } = {};
+        if (o.mic) {
+          streams.mic = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          });
+          rt.current.streams.push(streams.mic);
+        }
+        if (o.system) {
+          try {
+            const display = await navigator.mediaDevices.getDisplayMedia({
+              video: true,
+              audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+              systemAudio: "include",
+              selfBrowserSurface: "exclude",
+            } as unknown as DisplayMediaStreamOptions);
+            rt.current.streams.push(display);
+            const tracks = display.getAudioTracks();
+            if (tracks.length) {
+              streams.system = new MediaStream(tracks);
+              tracks[0].addEventListener("ended", () =>
+                warn("Se dejó de compartir la pantalla: el audio de los demás ya no se está grabando."),
+              );
+            } else {
+              warn('No se compartió el audio del sistema. Marca "Compartir audio del sistema" al elegir la pantalla.');
+            }
+          } catch (e) {
+            if (!streams.mic) throw e;
+            warn("No se compartió la pantalla: solo se graba tu micrófono.");
           }
-        } catch (e) {
-          if (!streams.mic) throw e;
-          warn("No se compartió la pantalla: solo se graba tu micrófono.");
         }
-      }
-      if (!streams.mic && !streams.system) throw new Error("No hay ninguna fuente de audio activa.");
+        if (!streams.mic && !streams.system) throw new Error("No hay ninguna fuente de audio activa.");
 
-      meeting = await api.createMeeting(o.title.trim(), o.project.trim());
-      const ctx = new AudioContext();
-      rt.current.ctx = ctx;
-      await ctx.audioWorklet.addModule(workletModuleUrl());
-      await ctx.resume();
+        meeting = await api.createMeeting(o.title.trim(), o.project.trim());
+        const ctx = new AudioContext();
+        rt.current.ctx = ctx;
+        await ctx.audioWorklet.addModule(workletModuleUrl());
+        await ctx.resume();
 
-      const chunkSeconds = o.assistant ? LIVE_CHUNK_SECONDS : CHUNK_SECONDS;
-      const uploader = new Uploader(meeting.id, (stats) => patch({ stats: { ...stats } }));
-      rt.current.uploader = uploader;
-      const analysers: RecorderState["analysers"] = {};
-      for (const source of ["mic", "system"] as const) {
-        const stream = streams[source];
-        if (!stream) continue;
-        const cap = new SourceCapture(ctx, stream, source, (c) => uploader.add(c), chunkSeconds);
-        rt.current.captures.push(cap);
-        analysers[source] = cap.analyser;
-      }
-      let following = false;
-      if (o.assistant) {
-        try {
-          await assistant.follow(meeting.id);
-          following = true;
-        } catch {
-          warn("No se pudo activar el asistente en vivo. Puedes activarlo desde la reunión.");
+        const chunkSeconds = o.assistant ? LIVE_CHUNK_SECONDS : CHUNK_SECONDS;
+        const id = meeting.id;
+        await outbox.open({ meetingId: id, title: meeting.title });
+        const analysers: RecorderState["analysers"] = {};
+        for (const source of ["mic", "system"] as const) {
+          const stream = streams[source];
+          if (!stream) continue;
+          const cap = new SourceCapture(ctx, stream, source, (c) => outbox.add(id, c), chunkSeconds);
+          rt.current.captures.push(cap);
+          analysers[source] = cap.analyser;
         }
+        rt.current.drafts = window.setInterval(() => {
+          for (const cap of rt.current.captures) {
+            const c = cap.snapshot();
+            if (c) void outbox.draft(id, c);
+          }
+        }, DRAFT_MS);
+        let following = false;
+        if (o.assistant) {
+          try {
+            await assistant.follow(meeting.id);
+            following = true;
+          } catch {
+            warn("No se pudo activar el asistente en vivo. Puedes activarlo desde la reunión.");
+          }
+        }
+        patch({ phase: "recording", meeting, startedAt: Date.now(), analysers, chunkSeconds, assistant: following });
+      } catch (e) {
+        teardown();
+        if (meeting) {
+          void outbox.discard(meeting.id);
+          void api.deleteMeeting(meeting.id).catch(() => undefined);
+        }
+        setState((s) => ({ ...INITIAL, warnings: s.warnings, error: describeMediaError(e) }));
       }
-      patch({ phase: "recording", meeting, startedAt: Date.now(), analysers, chunkSeconds, assistant: following });
-    } catch (e) {
-      teardown();
-      if (meeting) void api.deleteMeeting(meeting.id).catch(() => undefined);
-      setState((s) => ({ ...INITIAL, warnings: s.warnings, error: describeMediaError(e) }));
-    }
-  }, []);
+    },
+    [outbox],
+  );
 
   const stop = useCallback(async () => {
-    const { captures, uploader } = rt.current;
+    const { captures } = rt.current;
     const meeting = state.meeting;
     if (!meeting) return null;
     patch({ phase: "stopping" });
     await Promise.all(captures.map((c) => c.stop()));
     teardown();
-    await uploader?.idle();
-    for (let i = 0; i < 5; i++) {
-      try {
-        await api.finish(meeting.id);
-        break;
-      } catch {
-        await new Promise((r) => setTimeout(r, 1500 * (i + 1)));
-      }
-    }
+    const finishing = outbox.finish(meeting.id);
+    const sent = await Promise.race([
+      finishing.then(() => true),
+      new Promise<false>((r) => setTimeout(() => r(false), FINISH_WAIT_MS)),
+    ]);
+    if (!sent) track({ meetingId: meeting.id, title: meeting.title, recovered: false }, finishing);
     setState(INITIAL);
-    return meeting.id;
-  }, [state.meeting]);
+    return { id: meeting.id, sent };
+  }, [state.meeting, outbox, track]);
 
   // Evita cerrar la pestaña a mitad de una grabación.
   useEffect(() => {
@@ -179,7 +232,7 @@ export function RecorderProvider({ children }: { children: ReactNode }) {
 
   const dismissError = useCallback(() => patch({ error: null, warnings: [] }), []);
 
-  return <Ctx.Provider value={{ ...state, start, stop, dismissError }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ ...state, pending, start, stop, dismissError }}>{children}</Ctx.Provider>;
 }
 
 export function useRecorder(): RecorderApi {

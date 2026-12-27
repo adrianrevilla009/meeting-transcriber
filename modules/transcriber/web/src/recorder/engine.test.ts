@@ -6,9 +6,7 @@ import {
   LIVE_CHUNK_SECONDS,
   resample,
   SourceCapture,
-  Uploader,
   type AudioChunk,
-  type UploadStats,
 } from "./engine";
 
 // jsdom no implementa Blob.arrayBuffer(); FileReader sí.
@@ -121,68 +119,17 @@ vi.mock("../api", async (orig) => {
   return { ...mod, api: { ...mod.api, uploadChunk: vi.fn() } };
 });
 
-describe("Uploader", async () => {
-  const { api, ApiError } = await import("../api");
-  const upload = vi.mocked(api.uploadChunk);
-  const chunk = (seq: number): AudioChunk => ({
-    seq,
-    source: "mic",
-    offset: seq * 45,
-    seconds: 45,
-    blob: new Blob(["x"]),
-  });
-
-  it("uploads in order with the right form fields", async () => {
-    upload.mockReset().mockResolvedValue({});
-    const stats: UploadStats[] = [];
-    const u = new Uploader(9, (s) => stats.push(s), 1);
-    u.add(chunk(0));
-    u.add(chunk(1));
-    await u.idle();
-    expect(upload).toHaveBeenCalledTimes(2);
-    const [id, form] = upload.mock.calls[1];
-    expect(id).toBe(9);
-    expect(form.get("seq")).toBe("1");
-    expect(form.get("offset_seconds")).toBe("45.000");
-    expect(form.get("source")).toBe("mic");
-    expect((form.get("file") as File).name).toBe("000001_mic.wav");
-    expect(stats.at(-1)).toMatchObject({ sent: 2, queued: 0, failed: 0, secondsSent: 90 });
-  });
-
-  it("retries transient errors and then succeeds", async () => {
-    upload
-      .mockReset()
-      .mockRejectedValueOnce(new ApiError(0, "red"))
-      .mockRejectedValueOnce(new ApiError(503, "x"))
-      .mockResolvedValue({});
-    const u = new Uploader(1, () => undefined, 1);
-    u.add(chunk(0));
-    await u.idle();
-    expect(upload).toHaveBeenCalledTimes(3);
-    expect(u.stats).toMatchObject({ sent: 1, failed: 0, retrying: false });
-  });
-
-  it("does not retry client errors and counts the chunk as failed", async () => {
-    upload.mockReset().mockRejectedValue(new ApiError(409, "La reunión ya no admite audio"));
-    const u = new Uploader(1, () => undefined, 1);
-    u.add(chunk(0));
-    await u.idle();
-    expect(upload).toHaveBeenCalledTimes(1);
-    expect(u.stats).toMatchObject({ sent: 0, failed: 1 });
-  });
-
-  it("gives up after 6 attempts on persistent server errors", async () => {
-    upload.mockReset().mockRejectedValue(new ApiError(500, "boom"));
-    const u = new Uploader(1, () => undefined, 1);
-    u.add(chunk(0));
-    u.add(chunk(1));
-    await u.idle();
-    expect(upload).toHaveBeenCalledTimes(12);
-    expect(u.stats).toMatchObject({ sent: 0, failed: 2, queued: 0 });
-  });
-
-  it("idle resolves immediately when there is nothing to send", async () => {
-    await expect(new Uploader(1, () => undefined).idle()).resolves.toBeUndefined();
+describe("snapshot", () => {
+  it("copies what is being filled without cutting it", () => {
+    const chunks: AudioChunk[] = [];
+    const acc = new ChunkAccumulator("mic", 1000, (c) => chunks.push(c), 10);
+    expect(acc.snapshot()).toBeNull();
+    acc.push(new Float32Array(12_000));
+    acc.push(new Float32Array(3000));
+    expect(acc.snapshot()).toMatchObject({ seq: 1, source: "mic", offset: 12, seconds: 3 });
+    expect(chunks).toHaveLength(1);
+    acc.flush();
+    expect(chunks[1]).toMatchObject({ seq: 1, offset: 12, seconds: 3 }); // el definitivo sustituye a la copia
   });
 });
 
