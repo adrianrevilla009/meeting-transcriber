@@ -29,6 +29,7 @@ const ERROR_TEXT: Record<string, string> = {
   provider_error: "El proveedor de IA falló. Inténtalo de nuevo.",
   shield_unavailable: "El filtro de privacidad no está disponible: no se envió nada.",
   detector_unavailable: "El detector de datos personales no está disponible: no se envió nada.",
+  interrupted: "La respuesta se interrumpió al reiniciarse el asistente.",
   provider_not_configured: "El proveedor de IA no está configurado.",
 };
 

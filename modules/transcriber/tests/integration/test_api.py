@@ -243,3 +243,31 @@ class TestSystem:
         monkeypatch.setattr(ollama_adapter.httpx, "get", boom)
         info = client.get("/system").json()
         assert info["ollama_reachable"] is False and info["ollama_model_installed"] is False
+
+
+def test_assistant_questions_are_kept_with_the_meeting(client):
+    mid = new_meeting(client)
+    url = f"/meetings/{mid}/questions"
+    question = {"text": "¿Cuándo entregamos?", "ts": 65.0, "origin": "detected"}
+    assert client.put(f"{url}/q1", json=question).status_code == 204
+    assert client.put(f"{url}/q2", json={**question, "text": "¿Y el precio?", "origin": "manual"}).status_code == 204
+    assert client.put(f"{url}/q1", json={**question, "answer": "El 15 de enero."}).status_code == 204  # la completa
+    assert client.get(url).json() == [
+        {"key": "q1", **question, "answer": "El 15 de enero."},
+        {"key": "q2", "text": "¿Y el precio?", "ts": 65.0, "origin": "manual", "answer": None},
+    ]
+    md = client.get(f"/meetings/{mid}/transcript").text
+    assert "- `[00:01:05]` **¿Cuándo entregamos?**\n  El 15 de enero." in md and "(sin respuesta)" in md
+
+    assert client.put("/meetings/999/questions/q1", json=question).status_code == 404
+    assert client.put(f"{url}/no%20vale", json=question).status_code == 422
+    client.delete(f"/meetings/{mid}")
+    assert client.get(url).status_code == 404
+
+
+def test_errors_are_problem_json_with_a_readable_reason(client):
+    r = client.get("/meetings/999")
+    assert r.headers["content-type"] == "application/problem+json"
+    assert r.json() == {"title": "Not Found", "status": 404, "detail": "Reunión no encontrada"}
+    r = client.post("/meetings", json={"title": "x" * 201})
+    assert r.status_code == 422 and r.json()["detail"].startswith("title: ")

@@ -33,9 +33,15 @@ async def unfollow(meeting_id: int, rt: Runtime = Depends(get_runtime)) -> None:
     await rt.assistant.unfollow(meeting_id)
 
 
+@router.delete("/v1/meetings/{meeting_id}", status_code=204, dependencies=[Auth])
+async def forget(meeting_id: int, rt: Runtime = Depends(get_runtime)) -> None:
+    """Olvida una reunión borrada en el módulo 1."""
+    await rt.assistant.forget(meeting_id)
+
+
 @router.get("/v1/meetings/{meeting_id}/status", response_model=StatusOut, dependencies=[Auth])
-def status(meeting_id: int, rt: Runtime = Depends(get_runtime)) -> StatusOut:
-    s = rt.assistant.status(meeting_id)
+async def status(meeting_id: int, rt: Runtime = Depends(get_runtime)) -> StatusOut:
+    s = await rt.assistant.status(meeting_id)
     return StatusOut(following=bool(s["following"]), questions=int(str(s["questions"])), answers=int(str(s["answers"])))
 
 

@@ -53,6 +53,8 @@ export const assistant = {
   follow: (id: number) =>
     request<{ meeting_id: number; following: boolean }>(`/meetings/${id}/follow`, { method: "POST", body: "{}" }),
   unfollow: (id: number) => request<void>(`/meetings/${id}/follow`, { method: "DELETE" }),
+  /** Tras borrar la reunión: que tampoco quede nada en la memoria del asistente. */
+  forget: (id: number) => request<void>(`/meetings/${id}`, { method: "DELETE" }),
   status: (id: number) => request<AssistantStatus>(`/meetings/${id}/status`),
   ask: (id: number, text: string) =>
     request<{ question_id: string }>(`/meetings/${id}/ask`, { method: "POST", body: JSON.stringify({ text }) }),

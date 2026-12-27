@@ -10,6 +10,7 @@ si una cambia, se crea otra que la sustituye y se enlazan. Plantilla: [0000](000
 | [0003](0003-trabajos-con-arriendo-en-postgresql.md) | La cola de trabajos vive en PostgreSQL, con arriendos | Aceptada |
 | [0004](0004-grabacion-en-el-navegador.md) | El audio espera en el navegador hasta que el servidor lo confirma | Aceptada |
 | [0005](0005-repositorios-en-lugar-de-sesiones.md) | El núcleo habla con repositorios, no con sesiones de base de datos | Aceptada |
+| [0006](0006-las-respuestas-del-asistente-viven-con-la-reunion.md) | Las respuestas del asistente viven con la reunión, en el módulo 1 | Aceptada |
 
 Las decisiones de detalle de privacy-shield, anteriores a este registro, están en
 [modules/privacy-shield/DECISIONS.md](../../modules/privacy-shield/DECISIONS.md).

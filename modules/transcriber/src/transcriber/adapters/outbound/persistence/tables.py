@@ -5,7 +5,17 @@ from datetime import UTC, datetime
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from transcriber.domain.models import AnalysisStatus, Chunk, ChunkStatus, Meeting, MeetingStatus, Segment, utcnow
+from transcriber.domain.models import (
+    AnalysisStatus,
+    Chunk,
+    ChunkStatus,
+    Meeting,
+    MeetingStatus,
+    Question,
+    QuestionOrigin,
+    Segment,
+    utcnow,
+)
 
 
 class Base(DeclarativeBase):
@@ -111,6 +121,25 @@ class SegmentRow(Base):
             avg_logprob=self.avg_logprob,
             no_speech_prob=self.no_speech_prob,
             low_confidence=self.low_confidence,
+        )
+
+
+class QuestionRow(Base):
+    __tablename__ = "questions"
+    __table_args__ = (Index("uq_questions_meeting_key", "meeting_id", "key", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    meeting_id: Mapped[int] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"))
+    key: Mapped[str] = mapped_column(String(40))
+    text: Mapped[str] = mapped_column(Text)
+    ts: Mapped[float] = mapped_column(Float)
+    origin: Mapped[str] = mapped_column(String(20))
+    answer: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    def to_domain(self) -> Question:
+        return Question(
+            key=self.key, text=self.text, ts=self.ts, origin=QuestionOrigin(self.origin), answer=self.answer
         )
 
 

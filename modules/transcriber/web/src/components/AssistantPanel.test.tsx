@@ -21,6 +21,7 @@ function liveStream() {
   return {
     response: () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
     send: (e: object) => controller.enqueue(enc.encode(`data: ${JSON.stringify(e)}\n\n`)),
+    close: () => controller.close(),
   };
 }
 
@@ -111,13 +112,41 @@ describe("AssistantPanel", () => {
     expect(screen.getByText(/Pensando/)).toBeInTheDocument();
   });
 
-  it("shows why an answer failed", async () => {
-    const { stream } = setup(true);
+  it("shows why an answer failed and lets you retry", async () => {
+    const { stream, calls } = setup(true, { [`POST ${ANSWER}`]: {} });
     await screen.findByRole("button", { name: "Desactivar asistente" });
     stream.send(question(1));
     await screen.findByText("¿Cuándo entregáis?");
     stream.send({ id: 2, type: "error", question_id: "q1", error: "leak_detected" });
     expect(await screen.findByText(/filtro de privacidad bloqueó la consulta/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+    await vi.waitFor(() => expect(calls.some((c) => c.path === ANSWER)).toBe(true));
+  });
+
+  it("goes on listening after the assistant restarts", async () => {
+    const streams = [liveStream(), liveStream()];
+    let connections = 0;
+    let following = true;
+    const calls = mockApi({
+      [STATUS]: () => ({ following, questions: 0, answers: 0 }),
+      [EVENTS]: () => streams[connections++].response(),
+      [`POST ${FOLLOW}`]: { meeting_id: 1, following: true },
+    });
+    renderApp(<AssistantPanel meetingId={1} />);
+    await screen.findByRole("button", { name: "Desactivar asistente" });
+    await vi.waitFor(() => expect(connections).toBe(1));
+
+    following = false; // al volver no recuerda que estaba escuchando
+    streams[0].close();
+    await vi.waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === FOLLOW)).toBe(true), 4000);
+    expect(screen.getByRole("button", { name: "Desactivar asistente" })).toBeInTheDocument();
+  });
+
+  it("shows when the assistant stops listening on its own", async () => {
+    const { stream } = setup(true);
+    await screen.findByRole("button", { name: "Desactivar asistente" });
+    stream.send({ id: 1, type: "status", state: "stopped" });
+    expect(await screen.findByRole("button", { name: "Activar asistente" })).toBeInTheDocument();
   });
 
   it("says the assistant is not available when the service does not answer", async () => {

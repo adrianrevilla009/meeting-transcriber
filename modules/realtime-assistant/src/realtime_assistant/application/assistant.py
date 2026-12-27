@@ -3,19 +3,29 @@
 import asyncio
 import logging
 from collections import deque
+from collections.abc import Coroutine, Sequence
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from typing import Any
 
 from realtime_assistant.application.context import format_context
 from realtime_assistant.application.ports import (
     AnswerGeneratorPort,
     ClockPort,
     EventStorePort,
+    QuestionArchivePort,
     QuestionClassifierPort,
     TranscriptSourcePort,
 )
 from realtime_assistant.application.question_rules import RuleQuestionDetector, fold
-from realtime_assistant.domain.entities import Candidate, Question, QuestionOrigin, TranscriptSegment, Verdict
+from realtime_assistant.domain.entities import (
+    ArchivedQuestion,
+    Candidate,
+    Question,
+    QuestionOrigin,
+    TranscriptSegment,
+    Verdict,
+)
 from realtime_assistant.domain.errors import (
     ClassifierUnavailable,
     MeetingNotFound,
@@ -28,7 +38,8 @@ from realtime_assistant.domain.errors import (
 log = logging.getLogger("assistant")
 
 _RECENT_SEGMENTS = 12  # ventana sobre la que se buscan preguntas en cada vuelta
-_SEEN_LIMIT = 40
+_SEEN_LIMIT = 200
+_SAVE_RETRIES = (1.0, 5.0, 20.0)  # segundos entre intentos de guardar una pregunta
 
 
 @dataclass(frozen=True)
@@ -59,6 +70,9 @@ class _Session:
     task: asyncio.Task[None] | None = None
     pending: set[asyncio.Task[None]] = field(default_factory=set)
     answer_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    save_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    restored: bool = False
+    restore_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
 
 
 class MeetingAssistant:
@@ -69,6 +83,7 @@ class MeetingAssistant:
         classifier: QuestionClassifierPort | None,
         generator: AnswerGeneratorPort,
         store: EventStorePort,
+        archive: QuestionArchivePort,
         clock: ClockPort,
         settings: AssistantSettings,
     ):
@@ -77,6 +92,7 @@ class MeetingAssistant:
         self._classifier = classifier
         self._generator = generator
         self._store = store
+        self._archive = archive
         self._clock = clock
         self._settings = settings
         self._sessions: dict[int, _Session] = {}
@@ -84,7 +100,7 @@ class MeetingAssistant:
     # ------------------------------------------------------------------ seguimiento
     async def follow(self, meeting_id: int) -> None:
         """Empieza a seguir la reunión (idempotente). Lanza MeetingNotFound / TranscriberUnavailable."""
-        session = self._session(meeting_id)
+        session = await self._open(meeting_id)
         if session.following:
             return
         await self._source.fetch_after(meeting_id, 0)  # comprueba que existe y que se puede leer
@@ -109,17 +125,22 @@ class MeetingAssistant:
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
 
-    def status(self, meeting_id: int) -> dict[str, object]:
-        session = self._sessions.get(meeting_id)
-        if session is None:
-            return {"following": False, "questions": 0, "answers": 0}
+    async def forget(self, meeting_id: int) -> None:
+        """La reunión se ha borrado: no queda nada de ella en memoria."""
+        await self.unfollow(meeting_id)
+        self._sessions.pop(meeting_id, None)
+        self._store.forget(meeting_id)
+
+    async def status(self, meeting_id: int) -> dict[str, object]:
+        session = await self._open(meeting_id)
         return {"following": session.following, "questions": len(session.questions), "answers": len(session.answered)}
 
     async def wait_idle(self, meeting_id: int) -> None:
         """Espera a que terminen las respuestas en curso (para tests y para cerrar limpiamente)."""
         session = self._sessions.get(meeting_id)
-        if session and session.pending:
+        while session and session.pending:  # al terminar una respuesta aún queda guardarla
             await asyncio.gather(*session.pending, return_exceptions=True)
+            await asyncio.sleep(0)  # deja que las tareas acabadas salgan de `pending`
 
     async def _loop(self, session: _Session) -> None:
         try:
@@ -159,7 +180,7 @@ class MeetingAssistant:
     # ------------------------------------------------------------------ preguntas
     async def ask(self, meeting_id: int, text: str) -> str:
         """Pregunta manual del usuario: se responde siempre, sin esperar al enfriamiento."""
-        session = self._session(meeting_id)
+        session = await self._open(meeting_id)
         last_end = session.transcript[-1].end if session.transcript else 0.0
         question = self._new_question(session, text.strip(), last_end, QuestionOrigin.MANUAL, 1.0)
         self._emit_question(session, question)
@@ -168,9 +189,9 @@ class MeetingAssistant:
 
     async def answer(self, meeting_id: int, question_id: str) -> None:
         """Responde una pregunta detectada que no se contestó sola (o reintenta una que falló)."""
-        session = self._sessions.get(meeting_id)
-        question = session.questions.get(question_id) if session else None
-        if session is None or question is None:
+        session = await self._open(meeting_id)
+        question = session.questions.get(question_id)
+        if question is None:
             raise QuestionNotFound(question_id)
         if question_id not in session.answered:
             self._spawn_answer(session, question)
@@ -209,12 +230,17 @@ class MeetingAssistant:
         session.counter += 1
         question = Question(f"q{session.counter}", session.meeting_id, text, ts, origin, score)
         session.questions[question.id] = question
+        self._save(session, question, None)
         return question
 
     # ------------------------------------------------------------------ respuestas
     def _spawn_answer(self, session: _Session, question: Question) -> None:
         session.answered.add(question.id)
-        task = asyncio.create_task(self._run_answer(session, question))
+        self._spawn(session, self._run_answer(session, question))
+
+    @staticmethod
+    def _spawn(session: _Session, work: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(work)
         session.pending.add(task)
         task.add_done_callback(session.pending.discard)
 
@@ -239,11 +265,64 @@ class MeetingAssistant:
                 log.exception("Fallo inesperado generando una respuesta (reunión %s)", session.meeting_id)
                 self._fail(session, question, "provider_error")
                 return
-            self._emit(session, "answer_done", {"question_id": question.id, "content": "".join(chunks)})
+            answer = "".join(chunks)
+            self._emit(session, "answer_done", {"question_id": question.id, "content": answer})
+            self._save(session, question, answer)
 
     def _fail(self, session: _Session, question: Question, code: str) -> None:
         session.answered.discard(question.id)  # se puede reintentar con "Responder"
         self._emit(session, "error", {"question_id": question.id, "error": code})
+
+    # ------------------------------------------------------------------ archivo
+    async def _open(self, meeting_id: int) -> _Session:
+        """La sesión de la reunión, con las preguntas que se guardaron antes de un reinicio.
+        Si el transcriber no responde sigue sin ellas y lo vuelve a intentar la próxima vez."""
+        session = self._session(meeting_id)
+        async with session.restore_lock:
+            if not session.restored:
+                try:
+                    archived = await self._archive.load(meeting_id)
+                except TranscriberUnavailable:
+                    return session
+                except MeetingNotFound:
+                    self._sessions.pop(meeting_id, None)
+                    raise
+                session.restored = True
+                self._restore(session, archived)
+        return session
+
+    def _restore(self, session: _Session, archived: Sequence[ArchivedQuestion]) -> None:
+        for item in archived:
+            question = item.question
+            if question.id in session.questions:
+                continue
+            session.questions[question.id] = question
+            number = question.id.removeprefix("q")
+            session.counter = max(session.counter, int(number) if number.isdecimal() else 0)
+            session.seen.append(fold(question.text))
+            self._emit_question(session, question)
+            if item.answer is not None:
+                session.answered.add(question.id)
+                self._emit(session, "answer_done", {"question_id": question.id, "content": item.answer})
+            elif question.origin == QuestionOrigin.MANUAL:  # se estaba respondiendo cuando se paró
+                self._emit(session, "error", {"question_id": question.id, "error": "interrupted"})
+
+    def _save(self, session: _Session, question: Question, answer: str | None) -> None:
+        self._spawn(session, self._run_save(session, question, answer))
+
+    async def _run_save(self, session: _Session, question: Question, answer: str | None) -> None:
+        async with session.save_lock:  # en orden: la respuesta siempre después de su pregunta
+            for wait in (*_SAVE_RETRIES, None):
+                try:
+                    await self._archive.save(question, answer)
+                    return
+                except MeetingNotFound:
+                    return  # se borró mientras tanto
+                except TranscriberUnavailable:
+                    if wait is None:
+                        log.warning("No se pudo guardar una pregunta de la reunión %s", session.meeting_id)
+                        return
+                    await asyncio.sleep(wait)
 
     # ------------------------------------------------------------------ eventos
     def _session(self, meeting_id: int) -> _Session:

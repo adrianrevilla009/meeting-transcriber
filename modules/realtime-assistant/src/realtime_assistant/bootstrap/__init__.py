@@ -1,15 +1,19 @@
 """Raíz de composición: el ÚNICO sitio que conoce los adaptadores concretos y los cablea."""
 
+import time
+
 from realtime_assistant.adapters.outbound.answers.shield_client import ShieldAnswerGenerator
 from realtime_assistant.adapters.outbound.classifier.ollama import OllamaQuestionClassifier
 from realtime_assistant.adapters.outbound.clock import SystemClock
 from realtime_assistant.adapters.outbound.events.memory import MemoryEventStore
+from realtime_assistant.adapters.outbound.source.http_archive import HttpQuestionArchive
 from realtime_assistant.adapters.outbound.source.http_source import HttpTranscriptSource
 from realtime_assistant.application.assistant import AssistantSettings, MeetingAssistant
 from realtime_assistant.application.ports import (
     AnswerGeneratorPort,
     ClockPort,
     EventStorePort,
+    QuestionArchivePort,
     QuestionClassifierPort,
     TranscriptSourcePort,
 )
@@ -26,11 +30,13 @@ def build_runtime(
     rules_only: bool = False,
     generator: AnswerGeneratorPort | None = None,
     store: EventStorePort | None = None,
+    archive: QuestionArchivePort | None = None,
     clock: ClockPort | None = None,
 ) -> Runtime:
     """Cablea todo. Los parámetros opcionales permiten inyectar piezas (tests)."""
     clock = clock or SystemClock()
-    store = store or MemoryEventStore()
+    store = store or MemoryEventStore(first_id=int(time.time() * 1000))
+    archive = archive or HttpQuestionArchive(settings.transcriber_url, settings.api_token)
     source = source or HttpTranscriptSource(settings.transcriber_url, settings.api_token)
     generator = generator or ShieldAnswerGenerator(
         settings.shield_url,
@@ -52,6 +58,7 @@ def build_runtime(
         classifier,
         generator,
         store,
+        archive,
         clock,
         AssistantSettings(
             poll_seconds=settings.poll_seconds,

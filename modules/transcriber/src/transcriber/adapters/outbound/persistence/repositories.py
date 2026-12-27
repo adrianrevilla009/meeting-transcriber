@@ -9,7 +9,7 @@ from sqlalchemy import ColumnElement, CursorResult, Update, and_, delete, exists
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from transcriber.adapters.outbound.persistence.tables import AuditRow, ChunkRow, MeetingRow, SegmentRow
+from transcriber.adapters.outbound.persistence.tables import AuditRow, ChunkRow, MeetingRow, QuestionRow, SegmentRow
 from transcriber.application.ports import ChunkJob, SummaryJob
 from transcriber.domain.errors import MeetingNotFound
 from transcriber.domain.models import (
@@ -20,6 +20,7 @@ from transcriber.domain.models import (
     MeetingStatus,
     NewSegment,
     Progress,
+    Question,
     Segment,
 )
 
@@ -84,7 +85,7 @@ class SqlMeetings:
         with self._new_session() as s:
             audio = select(ChunkRow.path).where(ChunkRow.meeting_id == meeting_id, ChunkRow.path.is_not(None))
             paths = [p for p in s.scalars(audio) if p]
-            for table in (SegmentRow, ChunkRow):  # SQLite no aplica el borrado en cascada
+            for table in (QuestionRow, SegmentRow, ChunkRow):  # SQLite no aplica el borrado en cascada
                 s.execute(delete(table).where(table.meeting_id == meeting_id))
             s.execute(delete(MeetingRow).where(MeetingRow.id == meeting_id))
             s.commit()
@@ -128,6 +129,21 @@ class SqlMeetings:
         with self._new_session() as s:
             rows = s.scalars(found.order_by(SegmentRow.meeting_id.desc(), SegmentRow.start).limit(limit))
             return [row.to_domain() for row in rows]
+
+    def questions(self, meeting_id: int) -> list[Question]:
+        query = select(QuestionRow).where(QuestionRow.meeting_id == meeting_id).order_by(QuestionRow.id)
+        with self._new_session() as s:
+            return [row.to_domain() for row in s.scalars(query)]
+
+    def save_question(self, meeting_id: int, question: Question) -> None:
+        same = select(QuestionRow).where(QuestionRow.meeting_id == meeting_id, QuestionRow.key == question.key)
+        with self._new_session() as s:
+            row = s.scalars(same).first()
+            if row is None:
+                row = QuestionRow(meeting_id=meeting_id, key=question.key)
+                s.add(row)
+            row.text, row.ts, row.origin, row.answer = question.text, question.ts, question.origin, question.answer
+            s.commit()
 
     def queue_length(self) -> int:
         with self._new_session() as s:

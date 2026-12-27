@@ -68,7 +68,7 @@ respuestas), `RTA_CLASSIFIER` (`ollama` | `rules`), `RTA_OLLAMA_MODEL` (por defe
   aparece la respuesta (trozo + Whisper + LLM). No es subtitulado en directo.
 - Las reglas dependen de que Whisper ponga `¿?` y tildes; sin ellos detecta menos.
 - Deja de seguir la reunión solo tras `RTA_IDLE_TIMEOUT_SECONDS` (30 min) sin segmentos nuevos, o al desactivarlo.
-- El historial de eventos vive en memoria: se pierde al reiniciar el servicio.
+- Las preguntas se guardan con la reunión en el módulo 1; el texto a medio escribir de una respuesta, no.
 
 ## Desarrollo
 

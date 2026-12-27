@@ -144,7 +144,10 @@ describe("Meeting page", () => {
     expect(calls.some((c) => c.method === "DELETE")).toBe(false);
     await userEvent.click(screen.getByRole("button", { name: /Seguro/ }));
     await vi.waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent(/^\/$/));
-    expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/meetings/1"]);
+    expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual([
+      "/meetings/1",
+      "/assistant/v1/meetings/1", // que tampoco quede nada en la memoria del asistente
+    ]);
   });
 
   it("downloads the markdown export with a safe file name", async () => {

@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from transcriber.domain.models import AnalysisStatus, ChunkStatus, MeetingStatus
+from transcriber.domain.models import AnalysisStatus, ChunkStatus, MeetingStatus, QuestionOrigin
 
 Source = Literal["mic", "system", "mix"]
 
@@ -68,6 +68,23 @@ class SegmentOut(BaseModel):
     text: str
     avg_logprob: float | None
     low_confidence: bool
+
+
+class QuestionIn(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+    ts: float = Field(ge=0)
+    origin: QuestionOrigin
+    answer: str | None = Field(default=None, max_length=20_000)
+
+
+class QuestionOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    key: str
+    text: str
+    ts: float
+    origin: QuestionOrigin
+    answer: str | None
 
 
 class SearchHit(BaseModel):

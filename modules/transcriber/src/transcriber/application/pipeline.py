@@ -117,7 +117,7 @@ def process_summary(job: SummaryJob, rt: Runtime) -> None:
 
 
 def export(meeting: Meeting, rt: Runtime) -> None:
-    export_meeting(meeting, rt.meetings.transcript(meeting.id))
+    export_meeting(meeting, rt.meetings.transcript(meeting.id), rt.meetings.questions(meeting.id))
 
 
 # ------------------------------------------------------------------ vueltas del worker

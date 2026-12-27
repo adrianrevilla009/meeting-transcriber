@@ -131,6 +131,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/meetings/{meeting_id}/questions": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Questions
+     * @description Preguntas al asistente en vivo y sus respuestas.
+     */
+    get: operations["list_questions_meetings__meeting_id__questions_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meetings/{meeting_id}/questions/{key}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Save Question
+     * @description La guarda el asistente en vivo, para que no se pierda si se reinicia y se borre con la reunión.
+     */
+    put: operations["save_question_meetings__meeting_id__questions__key__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/meetings/{meeting_id}/retry": {
     parameters: {
       query?: never;
@@ -333,6 +373,33 @@ export interface components {
      * @enum {string}
      */
     MeetingStatus: "recording" | "finished" | "done";
+    /** QuestionIn */
+    QuestionIn: {
+      /** Answer */
+      answer?: string | null;
+      origin: components["schemas"]["QuestionOrigin"];
+      /** Text */
+      text: string;
+      /** Ts */
+      ts: number;
+    };
+    /**
+     * QuestionOrigin
+     * @enum {string}
+     */
+    QuestionOrigin: "detected" | "manual";
+    /** QuestionOut */
+    QuestionOut: {
+      /** Answer */
+      answer: string | null;
+      /** Key */
+      key: string;
+      origin: components["schemas"]["QuestionOrigin"];
+      /** Text */
+      text: string;
+      /** Ts */
+      ts: number;
+    };
     /** SearchHit */
     SearchHit: {
       /** Meeting Id */
@@ -717,6 +784,89 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["MeetingProgress"];
         };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  list_questions_meetings__meeting_id__questions_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["QuestionOut"][];
+        };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  save_question_meetings__meeting_id__questions__key__put: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+        key: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["QuestionIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       "4XX": {
