@@ -125,7 +125,7 @@ async def test_automatic_answers_respect_the_cooldown_and_can_be_requested_later
     await rt.assistant.answer(1, "q2")
     await rt.assistant.wait_idle(1)
     assert types(rt)[-1] == "answer_done" and len(generator.calls) == 2
-    assert rt.assistant.status(1) == {"following": False, "questions": 2, "answers": 2}
+    assert await rt.assistant.status(1) == {"following": False, "questions": 2, "answers": 2}
 
     clock.advance(30)  # pasado el enfriamiento vuelve a responder solo
     source.add(seg(3, "¿Dónde es la reunión del jueves?", start=200.0))
@@ -180,7 +180,7 @@ async def test_answer_failures_become_error_events_and_can_be_retried(error: Exc
     await rt.assistant.wait_idle(1)
     assert types(rt) == ["question", "answer_start", "error"]
     assert rt.store.after(1, 0)[-1].data == {"question_id": qid, "error": code}
-    assert rt.assistant.status(1)["answers"] == 0
+    assert (await rt.assistant.status(1))["answers"] == 0
 
     await rt.assistant.answer(1, qid)  # reintento
     await rt.assistant.wait_idle(1)
@@ -202,12 +202,12 @@ async def test_follow_checks_the_meeting_and_is_idempotent() -> None:
     source.error = TranscriberUnavailable("caído")
     with pytest.raises(TranscriberUnavailable):
         await rt.assistant.follow(1)
-    assert rt.assistant.status(1)["following"] is False
+    assert (await rt.assistant.status(1))["following"] is False
 
     source.error = None
     await rt.assistant.follow(1)
     await rt.assistant.follow(1)
-    assert rt.assistant.status(1)["following"] is True
+    assert (await rt.assistant.status(1))["following"] is True
     assert types(rt) == ["status"]  # un solo "following"
     await rt.assistant.shutdown()
 
@@ -223,7 +223,7 @@ async def test_background_loop_picks_up_new_questions_and_stops_on_unfollow() ->
     assert types(rt)[:2] == ["status", "question"] and "answer_done" in types(rt)
 
     await rt.assistant.unfollow(1)
-    assert rt.assistant.status(1)["following"] is False
+    assert (await rt.assistant.status(1))["following"] is False
     assert [e.data for e in rt.store.after(1, 0) if e.type == "status"] == [
         {"state": "following"},
         {"state": "stopped"},
@@ -235,11 +235,11 @@ async def test_loop_stops_when_the_meeting_disappears() -> None:
     await rt.assistant.follow(1)
     source.error = MeetingNotFound("1")
     for _ in range(100):
-        if not rt.assistant.status(1)["following"]:
+        if not (await rt.assistant.status(1))["following"]:
             break
         await asyncio.sleep(0.02)
     errors = [e.data for e in rt.store.after(1, 0) if e.type == "error"]
-    assert errors == [{"error": "meeting_not_found"}] and rt.assistant.status(1)["following"] is False
+    assert errors == [{"error": "meeting_not_found"}] and (await rt.assistant.status(1))["following"] is False
 
 
 async def test_transcriber_outage_is_reported_once_and_the_loop_survives() -> None:
@@ -263,10 +263,10 @@ async def test_follow_gives_up_after_the_idle_timeout() -> None:
     await rt.assistant.follow(1)
     clock.advance(500)
     for _ in range(100):
-        if not rt.assistant.status(1)["following"]:
+        if not (await rt.assistant.status(1))["following"]:
             break
         await asyncio.sleep(0.02)
-    assert rt.assistant.status(1)["following"] is False
+    assert (await rt.assistant.status(1))["following"] is False
 
 
 async def test_shutdown_cancels_everything() -> None:
@@ -274,4 +274,4 @@ async def test_shutdown_cancels_everything() -> None:
     await rt.assistant.follow(1)
     await rt.assistant.ask(1, "una pregunta")
     await rt.assistant.shutdown()
-    assert rt.assistant.status(1)["following"] is False
+    assert (await rt.assistant.status(1))["following"] is False

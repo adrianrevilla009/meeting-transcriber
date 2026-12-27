@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from transcriber.domain.models import AnalysisStatus, Chunk, Meeting, NewSegment, Progress, Segment
+from transcriber.domain.models import AnalysisStatus, Chunk, Meeting, NewSegment, Progress, Question, Segment
 from transcriber.domain.transcription import RawSegment
 
 
@@ -65,6 +65,13 @@ class MeetingRepository(Protocol):
         ...
 
     def search(self, query: str, limit: int) -> list[Segment]: ...
+
+    def questions(self, meeting_id: int) -> list[Question]:
+        """Preguntas al asistente, en el orden en que se hicieron."""
+        ...
+
+    def save_question(self, meeting_id: int, question: Question) -> None:
+        """La crea o la sustituye (misma `key`)."""
 
     def queue_length(self) -> int:
         """Trozos por transcribir, de todas las reuniones."""

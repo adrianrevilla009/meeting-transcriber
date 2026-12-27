@@ -85,6 +85,22 @@ class NewSegment:
     low_confidence: bool
 
 
+class QuestionOrigin(enum.StrEnum):
+    detected = "detected"  # la detectó el asistente en la conversación
+    manual = "manual"  # la escribió quien usa la herramienta
+
+
+@dataclass(frozen=True)
+class Question:
+    """Pregunta al asistente en vivo, con su respuesta si la tuvo."""
+
+    key: str  # la identifica dentro de la reunión; la pone el asistente
+    text: str
+    ts: float  # segundos desde el inicio de la reunión
+    origin: QuestionOrigin
+    answer: str | None = None
+
+
 @dataclass(frozen=True)
 class Progress:
     chunks_pending: int

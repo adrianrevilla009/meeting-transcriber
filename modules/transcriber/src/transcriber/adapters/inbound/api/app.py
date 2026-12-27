@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, FastAPI, File, Form, HTTPException, Path, Query, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import PlainTextResponse
 
@@ -17,6 +17,8 @@ from transcriber.adapters.inbound.api.schemas import (
     MeetingCreate,
     MeetingOut,
     MeetingProgress,
+    QuestionIn,
+    QuestionOut,
     SearchHit,
     SegmentOut,
     Source,
@@ -26,7 +28,7 @@ from transcriber.application import meetings
 from transcriber.application.export import render_markdown
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
-from transcriber.domain.models import Chunk, Meeting, Progress, Segment
+from transcriber.domain.models import Chunk, Meeting, Progress, Question, Segment
 
 log = logging.getLogger("api")
 MAX_CHUNK_BYTES = 50 * 1024 * 1024
@@ -145,7 +147,9 @@ def transcript(meeting_id: int, rt: Rt, format: Literal["md", "json"] = "md") ->
     segments = rt.meetings.transcript(meeting_id)
     if format == "json":
         return [SegmentOut.model_validate(s) for s in segments]
-    return PlainTextResponse(render_markdown(meeting, segments), media_type="text/markdown; charset=utf-8")
+    return PlainTextResponse(
+        render_markdown(meeting, segments, rt.meetings.questions(meeting_id)), media_type="text/markdown; charset=utf-8"
+    )
 
 
 @router.get("/meetings/{meeting_id}/segments", response_model=list[SegmentOut])
@@ -158,6 +162,22 @@ def segments_after(
     """Segmentos nuevos (id > after_id) en orden de aparición: sirve para seguir una reunión en directo."""
     meetings.get(rt, meeting_id)
     return rt.meetings.segments_after(meeting_id, after_id, limit)
+
+
+@router.get("/meetings/{meeting_id}/questions", response_model=list[QuestionOut])
+def list_questions(meeting_id: int, rt: Rt) -> list[Question]:
+    """Preguntas al asistente en vivo y sus respuestas."""
+    meetings.get(rt, meeting_id)
+    return rt.meetings.questions(meeting_id)
+
+
+@router.put("/meetings/{meeting_id}/questions/{key}", status_code=204)
+def save_question(
+    meeting_id: int, key: Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,40}$")], body: QuestionIn, rt: Rt
+) -> None:
+    """La guarda el asistente en vivo, para que no se pierda si se reinicia y se borre con la reunión."""
+    meetings.get(rt, meeting_id)
+    rt.meetings.save_question(meeting_id, Question(key=key, **body.model_dump()))
 
 
 @router.post("/meetings/{meeting_id}/analyze", response_model=MeetingOut, status_code=202)

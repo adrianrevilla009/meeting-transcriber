@@ -1723,3 +1723,7 @@ h3 {
     transition-duration: 0.01ms !important;
   }
 }
+
+.grow {
+  flex: 1;
+}

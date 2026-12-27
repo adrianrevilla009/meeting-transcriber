@@ -2,6 +2,7 @@ import { useEffect, useReducer, useState, type FormEvent } from "react";
 import { AlertTriangle, Bot, Send, ShieldCheck, Sparkles } from "lucide-react";
 import { assistant, isUnavailable, streamEvents } from "../assistantApi";
 import { applyEvent, EMPTY_VIEW, type QA } from "../assistantState";
+import type { AssistantEvent } from "../types";
 import { fmtTs } from "../format";
 import { Empty, Spinner } from "./ui";
 
@@ -32,7 +33,11 @@ function Card({ qa, onAnswer }: { qa: QA; onAnswer: (id: string) => void }) {
       )}
       {qa.status === "error" && (
         <div className="alert alert-error">
-          <AlertTriangle size={16} /> {qa.error}
+          <AlertTriangle size={16} />
+          <span className="grow">{qa.error}</span>
+          <button className="btn btn-sm btn-ghost" onClick={() => onAnswer(qa.id)}>
+            Reintentar
+          </button>
         </div>
       )}
     </article>
@@ -50,13 +55,28 @@ export function AssistantPanel({ meetingId }: { meetingId: number }) {
   // Estado inicial y, si el servicio responde, flujo de eventos (el servidor reenvía el histórico al conectar).
   useEffect(() => {
     const ctl = new AbortController();
+    let active = false; // ¿estaba escuchando la reunión?
+    let cut = false;
+    const onEvent = (e: AssistantEvent) => {
+      if (e.type === "status") setFollowing((active = e.state === "following"));
+      dispatch(e);
+    };
+    /** El asistente se reinició: si estaba escuchando, que siga. */
+    const resume = async () => {
+      if (!active || (await assistant.status(meetingId)).following) return;
+      await assistant.follow(meetingId);
+    };
+    const onConnection = (state: "open" | "retrying") => {
+      if (state === "open" && cut) resume().catch(() => setFollowing((active = false)));
+      cut = state === "retrying";
+    };
     assistant
       .status(meetingId)
       .then((s) => {
         if (ctl.signal.aborted) return;
-        setFollowing(s.following);
+        setFollowing((active = s.following));
         setConn("ready");
-        return streamEvents(meetingId, 0, dispatch, ctl.signal);
+        return streamEvents(meetingId, 0, onEvent, ctl.signal, { onConnection });
       })
       .catch((e: unknown) => {
         if (ctl.signal.aborted) return;

@@ -44,3 +44,11 @@ class Question:
     ts: float
     origin: QuestionOrigin
     score: float
+
+
+@dataclass(frozen=True, slots=True)
+class ArchivedQuestion:
+    """Pregunta de una ejecución anterior, recuperada con su respuesta si la tuvo."""
+
+    question: Question
+    answer: str | None

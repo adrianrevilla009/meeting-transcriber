@@ -17,6 +17,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
+import { assistant } from "../assistantApi";
 import { api } from "../api";
 import { downloadText, fmtDate, fmtDuration, fmtTs, meetingTitle, phaseOf, slug, SPEAKER, type Phase } from "../format";
 import type { Meeting as MeetingT, Progress, Segment } from "../types";
@@ -314,6 +315,7 @@ export function Meeting() {
   };
   const remove = async () => {
     await api.deleteMeeting(m.id);
+    assistant.forget(m.id).catch(() => undefined); // si no está arrancado, no guarda nada
     toast("Reunión eliminada", "ok");
     void qc.invalidateQueries({ queryKey: ["meetings"] });
     navigate("/");

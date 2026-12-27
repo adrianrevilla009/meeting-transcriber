@@ -151,6 +151,49 @@
         "summary": "Health"
       }
     },
+    "/v1/meetings/{meeting_id}": {
+      "delete": {
+        "description": "Olvida una reunión borrada en el módulo 1.",
+        "operationId": "forget_v1_meetings__meeting_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "meeting_id",
+            "required": true,
+            "schema": {
+              "title": "Meeting Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "authorization",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Authorization",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Forget"
+      }
+    },
     "/v1/meetings/{meeting_id}/ask": {
       "post": {
         "operationId": "ask_v1_meetings__meeting_id__ask_post",

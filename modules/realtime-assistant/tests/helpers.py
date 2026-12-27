@@ -6,7 +6,7 @@ from realtime_assistant.adapters.outbound.events.memory import MemoryEventStore
 from realtime_assistant.application.runtime import Runtime
 from realtime_assistant.bootstrap import build_runtime
 from realtime_assistant.config import Settings
-from realtime_assistant.domain.entities import TranscriptSegment, Verdict
+from realtime_assistant.domain.entities import ArchivedQuestion, Question, TranscriptSegment, Verdict
 
 
 def seg(id: int, text: str, source: str = "system", start: float | None = None) -> TranscriptSegment:
@@ -41,6 +41,24 @@ class FakeSource:
         return [s for s in self.segments if s.id > after_id]
 
 
+class FakeArchive:
+    """El módulo 1 visto desde aquí: sobrevive a los reinicios del asistente."""
+
+    def __init__(self) -> None:
+        self.saved: dict[str, ArchivedQuestion] = {}
+        self.error: Exception | None = None
+
+    async def load(self, meeting_id: int) -> list[ArchivedQuestion]:
+        if self.error:
+            raise self.error
+        return list(self.saved.values())
+
+    async def save(self, question: Question, answer: str | None) -> None:
+        if self.error:
+            raise self.error
+        self.saved[question.id] = ArchivedQuestion(question, answer)
+
+
 class FakeClassifier:
     def __init__(self, verdict: Verdict = Verdict(True, True), error: Exception | None = None):  # noqa: B008
         self.verdict = verdict
@@ -73,6 +91,7 @@ def make_runtime(
     classifier: FakeClassifier | None = None,
     source: FakeSource | None = None,
     generator: FakeGenerator | None = None,
+    archive: FakeArchive | None = None,
     **settings: object,
 ) -> tuple[Runtime, FakeSource, FakeGenerator, FakeClock]:
     source = source or FakeSource()
@@ -86,6 +105,7 @@ def make_runtime(
         rules_only=classifier is None,
         generator=generator,
         store=MemoryEventStore(),
+        archive=archive or FakeArchive(),
         clock=clock,
     )
     return rt, source, generator, clock
