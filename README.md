@@ -1,6 +1,14 @@
 # Meeting Transcriber
 
-Transcripción local y privada de reuniones. Nada sale de tu máquina/red: Whisper y el LLM (Ollama) corren en local.
+Transcripción local y privada de reuniones. Whisper y el LLM (Ollama) corren en tu ordenador y nada sale de él, salvo que
+actives el asistente en vivo con un LLM externo: entonces todo pasa antes por un filtro de privacidad.
+
+- **Graba desde el navegador**, tu micrófono y el audio del ordenador, y sigue la transcripción en directo.
+- **Distingue quién habla** y deja ponerle nombre a cada voz.
+- **Resume** la reunión y saca **tareas, decisiones y fechas**, cada una con la frase exacta que la respalda.
+- **Busca** en todas las reuniones por palabras o por significado, aunque se dijera de otra manera.
+- **Corrige** una frase sin perder lo que escribió Whisper.
+- **Sugiere respuestas en vivo** a las preguntas que te hacen (opcional).
 
 ## Estructura del repositorio
 Monorepo modular: cada módulo es un proyecto independiente (su propio `pyproject.toml`, Dockerfile y tests)
@@ -20,8 +28,8 @@ docker-compose.yml, Makefile, .env   Orquestación común
 ```
 [Windows] capture_agent.py ──HTTP──▶ api (FastAPI) ──▶ Postgres (datos + cola SKIP LOCKED)
                                                          ▲
-                                   worker ── faster-whisper ──▶ segmentos (transcripción cruda, inmutable)
-                                      └──── Ollama (LLM) ──▶ resumen de la reunión (la transcripción no se toca)
+                                   worker ── faster-whisper ──▶ segmentos (el texto original se conserva siempre)
+                                      └──── Ollama ──▶ resumen, tareas con su cita, y vectores para buscar por significado
                                                          └──▶ exports/meeting_N.md
 ```
 Principios de fiabilidad:
@@ -33,8 +41,8 @@ Principios de fiabilidad:
 ## Arranque (Docker, en WSL o servidor)
 ```bash
 cp .env.example .env            # edita contraseñas, token y glosario
-docker compose --profile setup run --rm models        # descarga Whisper (una vez, con red)
-docker compose --profile setup run --rm ollama-pull   # descarga el LLM (una vez, con red)
+docker compose --profile setup run --rm models        # descarga Whisper y los modelos de voces (una vez, con red)
+docker compose --profile setup run --rm ollama-pull   # descarga el LLM y el modelo de búsqueda (una vez, con red)
 docker compose up -d --build    # api + worker + db + ollama (red backend sin Internet)
 curl http://127.0.0.1:8000/health
 ```
@@ -46,7 +54,7 @@ make start      # descarga modelos si faltan, construye y arranca todo
 make open       # abre http://127.0.0.1:3000 (token: MT_API_TOKEN de .env)
 ```
 Desde el navegador puedes grabar (micrófono + audio del sistema, sin instalar nada), seguir el progreso
-de la transcripción, leer el resumen y buscar en todas las
+de la transcripción, leer el resumen y las tareas, corregir frases, poner nombre a las voces y buscar en todas las
 reuniones. Al grabar, elige **Toda la pantalla** y marca **Compartir audio del sistema**.
 Desarrollo del frontal con recarga en caliente: `make web-dev` (http://localhost:5173).
 
@@ -62,11 +70,14 @@ Graba tu micro (`mic`, aparece como "Yo") y el audio del sistema (`system`, "Otr
 | Endpoint | Para qué |
 |---|---|
 | `GET /meetings/{id}/transcript` (`?format=json`) | Resumen + transcripción en `.md` |
-| `GET /search?q=texto` | Búsqueda en todas las transcripciones |
+| `GET /meetings/{id}/items` | Tareas, decisiones y fechas, con su cita |
+| `GET /search?q=texto` | Búsqueda por palabras en todas las transcripciones |
+| `GET /search/meaning?q=texto` | Búsqueda por significado |
 | `POST /meetings/{id}/analyze` | Reanalizar (p. ej. tras cambiar de modelo) |
 | `POST /meetings/{id}/retry` | Reintentar los trozos cuya transcripción falló |
 | `DELETE /meetings/{id}` | Borrar todo rastro de una reunión |
 
+La lista completa está en [contracts/transcriber.openapi.json](contracts/transcriber.openapi.json).
 Todo requiere `Authorization: Bearer <MT_API_TOKEN>` salvo `/health`. Cada petición queda en `audit_log`.
 
 ## Mejorar la calidad (Whisper y resumen)
@@ -130,6 +141,5 @@ Cada trozo y cada resumen se reservan con un arriendo que se renueva mientras se
 `MT_MAX_ATTEMPTS` (3) veces; después se puede reintentar desde la web. Resumir no detiene la transcripción.
 
 ## Pendiente / siguientes pasos
-- Diarización con pyannote (hoy: solo mic vs. sistema).
-- Búsqueda semántica con pgvector (hoy: búsqueda por texto).
+- Probar las voces y la búsqueda por significado con reuniones reales en español.
 - Cifrado en reposo: usa cifrado de disco/volumen en el entorno corporativo.

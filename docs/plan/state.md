@@ -11,14 +11,16 @@ El plan de mejora tiene seis fases. Cada una se cierra cuando se cumple su condi
 | 3. Arquitectura | Contratos OpenAPI, el dominio sin SQLAlchemy, las respuestas del asistente guardadas | Cerrada (#6, #7, #8) |
 | 4. Rendimiento | Una tabla de antes y después, y un límite en el CI | Cerrada (#9): [resultados](../performance.md) |
 | 5. Aspecto | Claro y oscuro, móvil, y todas las páginas pasan axe | Cerrada (#10) |
-| 6. Funciones nuevas | Tareas y decisiones con cita, correcciones, hablantes, búsqueda por significado | Pendiente |
+| 6. Funciones nuevas | Tareas y decisiones con cita, correcciones, hablantes, búsqueda por significado | Cerrada (#11, #12, #13) |
 
 ## Ahora
 
-Fase 6. Hecho: renombrar, corregir frases, y tareas, decisiones y fechas con cita (#11); quién habla (#12). Falta: búsqueda por significado.
+El plan está terminado. No hay nada en marcha.
 
 ## Necesita a una persona
 
 - Proteger `main` en GitHub (Settings, Branches): exigir el control «Listo para unir».
 - Instalar la aplicación [Renovate](https://github.com/apps/renovate) en el repositorio (gratis).
 - Medir Whisper en el ordenador donde se usa (`make bench-whisper MODELS=small,turbo`) y elegir modelo: el CI usa uno falso.
+- Ejecutar `make models` para bajar los modelos de voces y de búsqueda por significado, y probar las dos cosas con
+  reuniones reales en español.

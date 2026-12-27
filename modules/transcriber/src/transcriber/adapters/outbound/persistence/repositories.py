@@ -3,6 +3,7 @@
 import json
 import uuid
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from typing import Any, cast
 
@@ -28,10 +29,12 @@ from transcriber.adapters.outbound.persistence.tables import (
     ChunkRow,
     ItemRow,
     MeetingRow,
+    PassageRow,
     QuestionRow,
     SegmentRow,
     SpeakerRow,
 )
+from transcriber.adapters.outbound.persistence.vectors import distance
 from transcriber.application.ports import ChunkJob, SummaryJob
 from transcriber.domain.errors import MeetingNotFound
 from transcriber.domain.models import (
@@ -50,6 +53,7 @@ from transcriber.domain.models import (
     SearchHit,
     Segment,
 )
+from transcriber.domain.passages import Passage
 from transcriber.domain.speakers import Speaker
 from transcriber.domain.text import fold
 
@@ -73,6 +77,17 @@ def _matches(query: str, dialect: str) -> ColumnElement[bool]:
     language: ColumnElement[Any] = literal_column("'mt_es'::regconfig")
     words = func.to_tsvector(language, SegmentRow.text).op("@@")(func.websearch_to_tsquery(language, query))
     return or_(words, fragment)
+
+
+def _within(where: SearchFilter) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = []
+    if where.project:
+        conditions.append(MeetingRow.project == where.project)
+    if where.since:
+        conditions.append(MeetingRow.created_at >= where.since)
+    if where.until:
+        conditions.append(MeetingRow.created_at < where.until)
+    return conditions
 
 
 class SqlMeetings:
@@ -131,6 +146,7 @@ class SqlMeetings:
             paths = [p for p in s.scalars(audio) if p]
             for table in (
                 ItemRow,
+                PassageRow,
                 QuestionRow,
                 SpeakerRow,
                 SegmentRow,
@@ -179,6 +195,7 @@ class SqlMeetings:
             original = row.text if row.original_text is None else row.original_text
             row.text = original if text is None else text
             row.original_text = None if row.text == original else original
+            s.execute(update(MeetingRow).where(MeetingRow.id == meeting_id).values(indexed_with=None))
             s.commit()
             return row.to_domain()
 
@@ -237,14 +254,43 @@ class SqlMeetings:
                 .join(MeetingRow, MeetingRow.id == SegmentRow.meeting_id)
                 .where(_matches(query, s.get_bind().dialect.name))
             )
-            if where.project:
-                found = found.where(MeetingRow.project == where.project)
-            if where.since:
-                found = found.where(MeetingRow.created_at >= where.since)
-            if where.until:
-                found = found.where(MeetingRow.created_at < where.until)
+            found = found.where(*_within(where))
             rows = s.execute(found.order_by(SegmentRow.meeting_id.desc(), SegmentRow.start).limit(limit))
             return [SearchHit(row[0].to_domain(), row[1].to_domain()) for row in rows]
+
+    def not_indexed(self, model: str) -> Meeting | None:
+        pending = or_(MeetingRow.indexed_with.is_(None), MeetingRow.indexed_with != model)
+        query = select(MeetingRow).where(MeetingRow.status == MeetingStatus.done, pending)
+        with self._new_session() as s:
+            row = s.scalars(query.order_by(MeetingRow.id.desc()).limit(1)).first()
+            return row.to_domain() if row else None
+
+    def save_passages(self, meeting_id: int, model: str, passages: Sequence[tuple[Passage, Sequence[float]]]) -> None:
+        with self._new_session() as s:
+            exists_still = _changed(s, update(MeetingRow).where(MeetingRow.id == meeting_id).values(indexed_with=model))
+            if not exists_still:  # se borró mientras se preparaba
+                return
+            s.execute(delete(PassageRow).where(PassageRow.meeting_id == meeting_id))
+            s.add_all(
+                PassageRow(meeting_id=meeting_id, segment_id=p.segment_id, model=model, text=p.text, embedding=vector)
+                for p, vector in passages
+            )
+            s.commit()
+
+    def search_meaning(self, model: str, vector: Sequence[float], where: SearchFilter, limit: int) -> list[SearchHit]:
+        with self._new_session() as s:
+            query = (
+                select(PassageRow.text, SegmentRow, MeetingRow)
+                .join(SegmentRow, SegmentRow.id == PassageRow.segment_id)
+                .join(MeetingRow, MeetingRow.id == PassageRow.meeting_id)
+                .where(PassageRow.model == model, *_within(where))
+                .order_by(distance(PassageRow.embedding, vector, s.get_bind().dialect.name), PassageRow.id)
+                .limit(limit)
+            )
+            return [
+                SearchHit(replace(segment.to_domain(), text=text), meeting.to_domain())
+                for text, segment, meeting in s.execute(query)
+            ]
 
     def questions(self, meeting_id: int) -> list[Question]:
         query = select(QuestionRow).where(QuestionRow.meeting_id == meeting_id).order_by(QuestionRow.id)

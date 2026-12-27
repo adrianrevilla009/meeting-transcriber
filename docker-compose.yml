@@ -101,7 +101,7 @@ services:
   ollama-pull:
     image: ollama/ollama:0.40.26
     profiles: [setup]
-    entrypoint: ["sh", "-c", "ollama serve & sleep 5 && ollama pull ${MT_OLLAMA_MODEL:-qwen2.5:7b}"]
+    entrypoint: ["sh", "-c", "ollama serve & sleep 5 && for m in ${MT_OLLAMA_MODEL:-qwen2.5:7b} ${MT_EMBEDDING_MODEL-embeddinggemma}; do ollama pull $$m || exit 1; done"]
     volumes: [ollama:/root/.ollama]
     networks: [edge]
 

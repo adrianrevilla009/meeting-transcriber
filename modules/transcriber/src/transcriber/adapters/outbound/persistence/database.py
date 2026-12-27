@@ -8,6 +8,7 @@ from alembic.config import Config
 from sqlalchemy import Connection, Engine, create_engine, event, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
+from transcriber.adapters.outbound.persistence.vectors import cosine_distance
 from transcriber.config import get_settings
 from transcriber.domain.text import fold
 
@@ -30,6 +31,7 @@ def get_engine() -> Engine:
 
 
 def _sqlite_functions(connection: Any, _: object) -> None:
+    connection.create_function("mt_distance", 2, cosine_distance, deterministic=True)
     connection.create_function("mt_fold", 1, fold, deterministic=True)  # en PostgreSQL la crea una migración
 
 

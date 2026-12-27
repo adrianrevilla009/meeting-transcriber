@@ -358,6 +358,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/search/meaning": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search By Meaning
+     * @description Los trozos de conversación que más se parecen a lo que se pregunta, aunque se dijera con otras palabras.
+     *     503 si falta el modelo.
+     */
+    get: operations["search_by_meaning_search_meaning_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/system": {
     parameters: {
       query?: never;
@@ -1480,12 +1501,58 @@ export interface operations {
     parameters: {
       query: {
         q: string;
+        limit?: number;
         project?: string | null;
         /** @description Reuniones empezadas a partir de este momento */
         since?: string | null;
         /** @description Reuniones empezadas antes de este momento */
         until?: string | null;
+      };
+      header?: {
+        authorization?: string;
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SearchHitOut"][];
+        };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  search_by_meaning_search_meaning_get: {
+    parameters: {
+      query: {
+        q: string;
         limit?: number;
+        project?: string | null;
+        /** @description Reuniones empezadas a partir de este momento */
+        since?: string | null;
+        /** @description Reuniones empezadas antes de este momento */
+        until?: string | null;
       };
       header?: {
         authorization?: string;
