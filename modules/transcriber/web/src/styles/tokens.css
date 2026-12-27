@@ -1,0 +1,53 @@
+/*
+ * Colores, medidas y letra de toda la aplicación. Cada color lleva su valor claro y su valor oscuro: el tema lo elige
+ * el sistema o, si la persona lo fija, `data-theme` (theme.ts). Todo texto cumple contraste AA sobre su fondo.
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: light-dark(#f6f5fb, #12101b);
+  --surface: light-dark(#ffffff, #1b1827);
+  --surface-2: light-dark(#f0eef8, #262236);
+  --border: light-dark(#e2dff0, #342f49);
+  --border-strong: light-dark(#8b86a3, #777190);
+  --text: light-dark(#1d1a2b, #eceaf5);
+  --muted: light-dark(#5f5b75, #aaa6bf);
+
+  --accent: light-dark(#6a3de0, #7a4fe6);
+  --accent-hover: light-dark(#5a2fcb, #6c42d6);
+  --accent-text: light-dark(#5b31cf, #bda9ff);
+  --accent-soft: light-dark(#eee9fd, #2e2650);
+  --on-accent: #ffffff;
+
+  --rec: light-dark(#c2264f, #d33a62);
+  --rec-text: light-dark(#a81d42, #ff9db4);
+  --rec-soft: light-dark(#fdeaef, #3d1c2a);
+  --ok: light-dark(#0a6b4b, #6cd8ab);
+  --ok-soft: light-dark(#e3f5ed, #17342b);
+  --warn: light-dark(#7a4f00, #f3c56e);
+  --warn-soft: light-dark(#fdf2d9, #382b13);
+  --err: light-dark(#a3231c, #ffa39c);
+  --err-soft: light-dark(#fdebea, #3d1f1f);
+  --info: light-dark(#0b5a97, #93ccff);
+  --info-soft: light-dark(#e6f2fc, #182f45);
+  --other: light-dark(#0a6070, #79d8e7);
+  --other-soft: light-dark(#e2f4f7, #17343b);
+  --mark: light-dark(#ffe58a, #6b5200);
+
+  --radius: 14px;
+  --radius-sm: 10px;
+  --shadow: 0 1px 2px light-dark(rgb(29 26 43 / 6%), rgb(0 0 0 / 30%));
+  --shadow-up: 0 8px 28px light-dark(rgb(29 26 43 / 14%), rgb(0 0 0 / 45%));
+  --brand: linear-gradient(135deg, #7a4fe6, #2aa5c0);
+
+  --font: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Code", Consolas, monospace;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}

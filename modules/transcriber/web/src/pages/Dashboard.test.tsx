@@ -19,16 +19,12 @@ function setup(meetings = MEETINGS) {
 }
 
 describe("Dashboard", () => {
-  it("shows stats and one card per meeting with its phase", async () => {
+  it("says how many meetings there are and lists each one with its phase", async () => {
     setup();
     renderApp(<Dashboard />);
-    const grid = await screen.findByText("Revisión sprint");
-    expect(grid).toBeInTheDocument();
-    const stat = (label: string) =>
-      screen.getByText(label, { selector: ".stat .small" }).previousElementSibling?.textContent;
-    expect(stat("Reuniones")).toBe("3");
-    expect(stat("En proceso")).toBe("2");
-    expect(stat("Proyectos")).toBe("2");
+    expect(await screen.findByText("Revisión sprint")).toBeInTheDocument();
+    expect(screen.getByText("3 reuniones · 2 proyectos · 2 en proceso")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "noviembre de 2026" })).toBeInTheDocument();
     expect(screen.getByText("Reunión #1")).toBeInTheDocument(); // sin título
     expect(screen.getByText("Transcribiendo")).toBeInTheDocument();
     expect(screen.getByText("Analizando con IA")).toBeInTheDocument();

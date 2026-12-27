@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -6,228 +6,30 @@ import {
   ArrowLeft,
   Bot,
   Brain,
-  CalendarClock,
   Check,
   Copy,
   Download,
   FileText,
   Mic,
+  Radio,
   RefreshCw,
-  Search,
   Square,
   Trash2,
 } from "lucide-react";
-import { assistant } from "../assistantApi";
 import { api } from "../api";
-import { fold } from "../text";
-import { downloadText, fmtDate, fmtDuration, fmtTs, meetingTitle, phaseOf, slug, SPEAKER, type Phase } from "../format";
-import type { Meeting as MeetingT, Progress, Segment } from "../types";
-import { ConfirmButton, Empty, highlight, ProgressBar, ProjectTag, Spinner, StatusPill } from "../components/ui";
+import { assistant } from "../assistantApi";
 import { AssistantPanel } from "../components/AssistantPanel";
+import { LiveView } from "../components/meeting/LiveView";
+import { Stepper } from "../components/meeting/Stepper";
+import { Summary } from "../components/meeting/Summary";
+import { Transcript } from "../components/meeting/Transcript";
 import { useToast } from "../components/Toasts";
+import { ConfirmButton, Empty, ProjectTag, Spinner, StatusPill, Tabs } from "../components/ui";
+import { downloadText, fmtDate, fmtDuration, meetingTitle, phaseOf, slug, type Phase } from "../format";
 import { useTranscript } from "../hooks/useTranscript";
 import { useRecorder } from "../recorder/RecorderContext";
 
-function Stepper({ phase, progress }: { phase: Phase; progress?: Progress }) {
-  const order: Phase[] = ["recording", "transcribing", "analyzing", "ready"];
-  const at = phase === "failed" ? 3 : order.indexOf(phase);
-  const ratio = progress && progress.chunks_total ? progress.chunks_done / progress.chunks_total : 0;
-  const steps = [
-    { label: "Grabación", detail: progress ? `${progress.chunks_total} fragmentos` : "" },
-    {
-      label: "Transcripción",
-      detail: progress ? `${progress.chunks_done}/${progress.chunks_total} · ${progress.segments} frases` : "",
-    },
-    { label: "Resumen IA", detail: phase === "failed" ? "falló" : "" },
-    { label: "Lista", detail: "" },
-  ];
-  return (
-    <div className="stepper glass">
-      {steps.map((s, i) => {
-        const state =
-          i < at || (i === 3 && phase === "ready")
-            ? "done"
-            : i === at
-              ? phase === "failed"
-                ? "error"
-                : "active"
-              : "todo";
-        return (
-          <div key={s.label} className={`step step-${state}`}>
-            <div className="step-dot">
-              {state === "done" ? <Check size={14} /> : state === "active" ? <Spinner size={14} /> : i + 1}
-            </div>
-            <div className="step-text">
-              <strong>{s.label}</strong>
-              {s.detail && <span className="muted small">{s.detail}</span>}
-              {i === 1 && state === "active" && <ProgressBar value={ratio} />}
-              {i === 2 && state === "active" && <ProgressBar value={1} indeterminate />}
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function Transcript({ segments, phase, focus }: { segments: Segment[]; phase: Phase; focus: number | null }) {
-  const [q, setQ] = useState("");
-  const [onlyDoubtful, setOnlyDoubtful] = useState(false);
-  const container = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (focus == null) return;
-    const el = container.current?.querySelector(`[data-seg="${focus}"]`);
-    if (el) {
-      el.scrollIntoView({ behavior: "smooth", block: "center" });
-      el.classList.remove("flash");
-      void (el as HTMLElement).offsetWidth;
-      el.classList.add("flash");
-    }
-  }, [focus, segments.length]);
-
-  const needle = fold(q.trim());
-  const visible = segments.filter(
-    (s) => (!onlyDoubtful || s.low_confidence) && (!needle || fold(s.text).includes(needle)),
-  );
-  const doubtful = segments.filter((s) => s.low_confidence).length;
-
-  if (!segments.length) {
-    return phase === "recording" || phase === "transcribing" ? (
-      <Empty icon={<Spinner size={24} />} title="Transcribiendo…">
-        Las frases aparecerán aquí en cuanto Whisper procese el primer fragmento.
-      </Empty>
-    ) : (
-      <Empty icon={<FileText size={24} />} title="Transcripción vacía">
-        No se detectó voz en el audio.
-      </Empty>
-    );
-  }
-
-  return (
-    <div>
-      <div className="toolbar">
-        <div className="input-icon input-sm">
-          <Search size={15} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar en esta reunión" />
-        </div>
-        {doubtful > 0 && (
-          <button className={`chip ${onlyDoubtful ? "active" : ""}`} onClick={() => setOnlyDoubtful((v) => !v)}>
-            <AlertTriangle size={13} /> {doubtful} dudosas
-          </button>
-        )}
-        <span className="muted small">{segments.length} frases</span>
-      </div>
-      <div className="chat" ref={container}>
-        {visible.map((s, i) => {
-          const prev = visible[i - 1];
-          const first = !prev || prev.source !== s.source;
-          return (
-            <div key={s.id} data-seg={s.id} className={`bubble-row from-${s.source} ${first ? "first" : ""}`}>
-              {first && <div className="bubble-who">{SPEAKER[s.source] ?? s.source}</div>}
-              <div
-                className={`bubble ${s.low_confidence ? "doubtful" : ""}`}
-                title={s.low_confidence ? "Baja confianza: revisa esta frase" : undefined}
-              >
-                <span className="bubble-ts mono">{fmtTs(s.start)}</span>
-                <span>{needle ? highlight(s.text, needle) : s.text}</span>
-                {s.low_confidence && <AlertTriangle size={13} className="bubble-flag" />}
-              </div>
-            </div>
-          );
-        })}
-        {!visible.length && <div className="muted center-pad">Nada coincide con el filtro.</div>}
-      </div>
-    </div>
-  );
-}
-
-type Block = { type: "p" | "h"; text: string } | { type: "ul"; items: string[] };
-
-/** Párrafos, títulos ("# …") y listas ("- …" o "* …"): lo justo para mostrar el resumen sin dependencias. */
-function parseSummary(text: string): Block[] {
-  const blocks: Block[] = [];
-  let para: string[] = [];
-  const flush = () => {
-    if (para.length) blocks.push({ type: "p", text: para.join(" ") });
-    para = [];
-  };
-  for (const raw of text.split(/\r?\n/)) {
-    const line = raw.trim();
-    const bullet = /^[-*•]\s+(.*)$/.exec(line);
-    const heading = /^#{1,6}\s+(.*)$/.exec(line);
-    if (!line) {
-      flush();
-    } else if (bullet) {
-      flush();
-      const last = blocks[blocks.length - 1];
-      if (last?.type === "ul") last.items.push(bullet[1]);
-      else blocks.push({ type: "ul", items: [bullet[1]] });
-    } else if (heading) {
-      flush();
-      blocks.push({ type: "h", text: heading[1] });
-    } else {
-      para.push(line);
-    }
-  }
-  flush();
-  return blocks;
-}
-
-function Summary({ meeting, phase }: { meeting: MeetingT; phase: Phase }) {
-  if (phase === "recording" || phase === "transcribing" || phase === "analyzing") {
-    return (
-      <div className="summary-wait">
-        <div className="skeleton" />
-        <div className="skeleton short" />
-        <div className="muted">
-          <Brain size={16} />{" "}
-          {phase === "analyzing"
-            ? "La IA está leyendo la transcripción…"
-            : "El resumen se genera al terminar la transcripción."}
-        </div>
-      </div>
-    );
-  }
-  if (meeting.analysis_status === "skipped") {
-    return (
-      <Empty icon={<Brain size={24} />} title="Resumen desactivado">
-        MT_ANALYZER=none en la configuración.
-      </Empty>
-    );
-  }
-  if (meeting.analysis_status === "failed") {
-    return (
-      <Empty icon={<Brain size={24} />} title="Resumen no disponible">
-        El análisis falló; puedes reintentarlo con «Reanalizar».
-      </Empty>
-    );
-  }
-  if (!meeting.summary?.trim()) {
-    return (
-      <Empty icon={<Brain size={24} />} title="Sin resumen">
-        No hay contenido suficiente en la transcripción para resumir.
-      </Empty>
-    );
-  }
-  return (
-    <div className="summary">
-      {parseSummary(meeting.summary).map((b, i) =>
-        b.type === "ul" ? (
-          <ul key={i}>
-            {b.items.map((it, j) => (
-              <li key={j}>{it}</li>
-            ))}
-          </ul>
-        ) : b.type === "h" ? (
-          <h3 key={i}>{b.text}</h3>
-        ) : (
-          <p key={i}>{b.text}</p>
-        ),
-      )}
-    </div>
-  );
-}
+type Tab = "live" | "summary" | "transcript" | "assistant";
 
 export function Meeting() {
   const id = Number(useParams().id);
@@ -237,7 +39,7 @@ export function Meeting() {
   const toast = useToast();
   const rec = useRecorder();
   const focus = params.get("seg") ? Number(params.get("seg")) : null;
-  const [tab, setTab] = useState<"summary" | "transcript" | "assistant">(focus != null ? "transcript" : "summary");
+  const [chosen, setTab] = useState<Tab | null>(focus != null ? "transcript" : null);
   const [copied, setCopied] = useState(false);
 
   const meetingQ = useQuery({
@@ -277,13 +79,24 @@ export function Meeting() {
     return (
       <div className="page">
         <Empty icon={<FileText size={24} />} title="Reunión no encontrada">
-          <Link to="/" className="btn btn-ghost" style={{ marginTop: 12 }}>
+          <Link to="/" className="btn">
             <ArrowLeft size={16} /> Volver
           </Link>
         </Empty>
       </div>
     );
   }
+
+  // Durante la reunión se abre la vista en directo; después, el resumen.
+  const inProgress = phase === "recording" || phase === "transcribing";
+  const tab = chosen === "live" && !inProgress ? "transcript" : (chosen ?? (inProgress ? "live" : "summary"));
+  const segments = segmentsQ.data ?? [];
+  const tabs = [
+    ...(inProgress ? [{ id: "live" as const, label: "En directo", icon: <Radio size={16} /> }] : []),
+    { id: "summary" as const, label: "Resumen", icon: <Brain size={16} /> },
+    { id: "transcript" as const, label: "Transcripción", icon: <FileText size={16} />, count: segments.length },
+    { id: "assistant" as const, label: "Asistente", icon: <Bot size={16} /> },
+  ];
 
   const title = meetingTitle(m);
   const duration = fmtDuration(m.created_at, m.finished_at);
@@ -329,26 +142,24 @@ export function Meeting() {
         <ArrowLeft size={16} /> Reuniones
       </Link>
 
-      <header className="meeting-head rise">
+      <header className="page-head">
         <div>
-          <div className="meeting-head-tags">
+          <h1>{title}</h1>
+          <div className="meta">
             <StatusPill phase={phase} />
             <ProjectTag name={m.project} />
-          </div>
-          <h1 className="display-sm">{title}</h1>
-          <div className="muted meta-row">
-            <CalendarClock size={15} /> {fmtDate(m.created_at)}
-            {duration && <span>· {duration}</span>}
+            <span>{fmtDate(m.created_at)}</span>
+            {duration && <span>{duration}</span>}
           </div>
         </div>
         <div className="actions">
-          <button className="btn btn-ghost" onClick={copy} disabled={phase === "recording"}>
+          <button className="btn" onClick={copy} disabled={phase === "recording"}>
             {copied ? <Check size={16} /> : <Copy size={16} />} {copied ? "Copiado" : "Copiar"}
           </button>
-          <button className="btn btn-ghost" onClick={download} disabled={phase === "recording"}>
+          <button className="btn" onClick={download} disabled={phase === "recording"}>
             <Download size={16} /> Markdown
           </button>
-          <button className="btn btn-ghost" onClick={reanalyze} disabled={phase !== "ready" && phase !== "failed"}>
+          <button className="btn" onClick={reanalyze} disabled={phase !== "ready" && phase !== "failed"}>
             <RefreshCw size={16} /> Reanalizar
           </button>
           <ConfirmButton onConfirm={remove} disabled={recordingHere}>
@@ -384,7 +195,7 @@ export function Meeting() {
             El análisis con IA falló; la transcripción sí está disponible.
             {m.analysis_error && <div className="small mono err-detail">{m.analysis_error}</div>}
           </div>
-          <button className="btn btn-sm btn-ghost" onClick={reanalyze}>
+          <button className="btn btn-sm" onClick={reanalyze}>
             <RefreshCw size={14} /> Reintentar
           </button>
         </div>
@@ -392,32 +203,25 @@ export function Meeting() {
       {progressQ.data && progressQ.data.chunks_failed > 0 && (
         <div className="alert alert-warn">
           <AlertTriangle size={16} /> {progressQ.data.chunks_failed} fragmentos no se pudieron transcribir.
-          <button className="btn btn-sm btn-ghost" onClick={retry}>
+          <button className="btn btn-sm" onClick={retry}>
             <RefreshCw size={14} /> Reintentar
           </button>
         </div>
       )}
 
-      <Stepper phase={phase} progress={progressQ.data} />
+      {live && <Stepper phase={phase} progress={progressQ.data} />}
 
-      <div className="tabs">
-        <button className={`tab ${tab === "summary" ? "active" : ""}`} onClick={() => setTab("summary")}>
-          <Brain size={16} /> Resumen
-        </button>
-        <button className={`tab ${tab === "transcript" ? "active" : ""}`} onClick={() => setTab("transcript")}>
-          <FileText size={16} /> Transcripción
-          {segmentsQ.data && segmentsQ.data.length > 0 && <span className="tab-count">{segmentsQ.data.length}</span>}
-        </button>
-        <button className={`tab ${tab === "assistant" ? "active" : ""}`} onClick={() => setTab("assistant")}>
-          <Bot size={16} /> Asistente
-        </button>
-      </div>
-
-      <div className="glass tab-panel">
-        {tab === "summary" && <Summary meeting={m} phase={phase} />}
-        {tab === "transcript" && <Transcript segments={segmentsQ.data ?? []} phase={phase} focus={focus} />}
-        {tab === "assistant" && <AssistantPanel meetingId={m.id} />}
-      </div>
+      <Tabs label="Partes de la reunión" tabs={tabs} value={tab} onChange={setTab}>
+        {tab === "live" ? (
+          <LiveView meetingId={m.id} phase={phase} segments={segments} />
+        ) : (
+          <div className="card panel">
+            {tab === "summary" && <Summary meeting={m} phase={phase} />}
+            {tab === "transcript" && <Transcript segments={segments} phase={phase} focus={focus} />}
+            {tab === "assistant" && <AssistantPanel meetingId={m.id} />}
+          </div>
+        )}
+      </Tabs>
     </div>
   );
 }

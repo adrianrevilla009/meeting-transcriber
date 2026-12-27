@@ -181,7 +181,7 @@ jobs:
           MT_E2E_STUB: "1"
         run: |
           set -o pipefail
-          npx playwright test e2e/stack.spec.ts 2>&1 | tee pw.txt
+          npx playwright test e2e/stack.spec.ts e2e/a11y.spec.ts 2>&1 | tee pw.txt
       - name: Anotar fallos del navegador
         if: failure()
         working-directory: modules/transcriber/web

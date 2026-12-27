@@ -24,18 +24,16 @@ export function Login({ onLogin }: { onLogin: (token: string) => void }) {
   };
 
   return (
-    <div className="login">
-      <form className="login-card glass rise" onSubmit={submit}>
+    <main className="login">
+      <form className="login-card card" onSubmit={submit}>
         <Logo />
-        <h1 className="display">
-          Tus reuniones,
-          <br />
-          <span className="gradient-text">transcritas en local.</span>
-        </h1>
-        <p className="muted">Whisper y el LLM corren en tu máquina. Nada sale de tu red.</p>
+        <div>
+          <h1>Tus reuniones, transcritas en tu ordenador</h1>
+          <p className="muted">Ni el audio ni el texto salen de tu red.</p>
+        </div>
         <label className="field">
           <span>Token de acceso</span>
-          <div className="input-icon">
+          <div className="input">
             <KeyRound size={16} />
             <input
               type="password"
@@ -46,15 +44,19 @@ export function Login({ onLogin }: { onLogin: (token: string) => void }) {
             />
           </div>
         </label>
-        {error && <div className="alert alert-error">{error}</div>}
+        {error && (
+          <div className="alert alert-error" role="alert">
+            {error}
+          </div>
+        )}
         <button className="btn btn-primary btn-lg" disabled={!token.trim() || busy}>
           {busy ? <Spinner /> : <ArrowRight size={18} />}
           Entrar
         </button>
-        <div className="login-foot muted">
+        <div className="login-foot">
           <ShieldCheck size={14} /> El token se guarda solo en este navegador.
         </div>
       </form>
-    </div>
+    </main>
   );
 }

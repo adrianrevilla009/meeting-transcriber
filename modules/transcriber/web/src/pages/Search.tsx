@@ -1,87 +1,147 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Search as SearchIcon, TextSearch } from "lucide-react";
+import { TextSearch } from "lucide-react";
 import { api } from "../api";
-import { fmtDate, fmtTs, meetingTitle } from "../format";
+import { Empty, highlight, SearchBox } from "../components/ui";
+import { fmtDate, fmtTs, meetingTitle, plural, SPEAKER } from "../format";
 import type { SearchHit } from "../types";
-import { Empty, highlight, Spinner } from "../components/ui";
 
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms);
-    return () => clearTimeout(t);
-  }, [value, ms]);
-  return v;
-}
+const LIMIT = 100;
+/** Desde el principio del día elegido, en la hora de quien busca. `plus` suma días. */
+const dayStart = (day: string, plus = 0) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(y, m - 1, d + plus).toISOString();
+};
 
+/** Búsqueda en todas las reuniones. Lo buscado vive en la dirección: se puede guardar, compartir y volver atrás. */
 export function Search() {
-  const [q, setQ] = useState("");
-  const term = useDebounced(q.trim(), 300);
-  const { data: hits, isFetching } = useQuery({
-    queryKey: ["search", term],
-    queryFn: () => api.search(term),
+  const [params, setParams] = useSearchParams();
+  const term = params.get("q") ?? "";
+  const project = params.get("project") ?? "";
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  const [text, setText] = useState(term);
+
+  const change = (key: string, value: string) =>
+    setParams(
+      (now) => {
+        if (value) now.set(key, value);
+        else now.delete(key);
+        return now;
+      },
+      { replace: true },
+    );
+  useEffect(() => {
+    if (text.trim() === term) return;
+    const t = setTimeout(() => change("q", text.trim()), 300);
+    return () => clearTimeout(t);
+  }, [text]); // eslint-disable-line react-hooks/exhaustive-deps -- solo cuando se escribe
+  useEffect(() => {
+    setText((now) => (now.trim() === term ? now : term)); // atrás y adelante del navegador
+  }, [term]);
+
+  const where = { project, since: from && dayStart(from), until: to && dayStart(to, 1) };
+  const {
+    data: hits,
+    isFetching,
+    error,
+  } = useQuery({
+    queryKey: ["search", term, where],
+    queryFn: () => api.search(term, where, LIMIT),
     enabled: term.length >= 2,
     placeholderData: (prev) => prev,
   });
-  const meetingsQ = useQuery({ queryKey: ["meetings"], queryFn: api.meetings });
-  const meetings = useMemo(() => new Map((meetingsQ.data ?? []).map((m) => [m.id, m])), [meetingsQ.data]);
-
+  const { data: meetings } = useQuery({ queryKey: ["meetings"], queryFn: api.meetings });
+  const projects = useMemo(
+    () => [...new Set([...(meetings ?? []).map((m) => m.project), project].filter(Boolean))].sort(),
+    [meetings, project],
+  );
   const groups = useMemo(() => {
-    const g = new Map<number, SearchHit[]>();
-    for (const h of hits ?? []) g.set(h.meeting_id, [...(g.get(h.meeting_id) ?? []), h]);
-    return [...g.entries()];
+    const byMeeting = new Map<number, SearchHit[]>();
+    for (const h of hits ?? []) byMeeting.set(h.meeting_id, [...(byMeeting.get(h.meeting_id) ?? []), h]);
+    return [...byMeeting];
   }, [hits]);
 
   return (
     <div className="page">
-      <header className="page-head rise">
-        <h1 className="display-sm">Buscar</h1>
-        <p className="muted">Encuentra cualquier frase dicha en cualquier reunión.</p>
+      <header className="page-head">
+        <div>
+          <h1>Buscar</h1>
+          <p className="muted">Encuentra cualquier frase dicha en cualquier reunión. No hace falta poner tildes.</p>
+        </div>
       </header>
 
-      <div className="search-hero rise">
-        <SearchIcon size={22} />
-        <input
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="presupuesto, fecha de entrega, Bizum…"
-        />
-        {isFetching && <Spinner size={18} />}
+      <SearchBox
+        large
+        autoFocus
+        value={text}
+        onChange={setText}
+        label="Buscar en todas las reuniones"
+        placeholder="presupuesto, fecha de entrega…"
+        busy={isFetching}
+      />
+      <div className="search-filters">
+        <label className="field">
+          <span>Proyecto</span>
+          <select className="input" value={project} onChange={(e) => change("project", e.target.value)}>
+            <option value="">Todos</option>
+            {projects.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Desde</span>
+          <input className="input" type="date" value={from} max={to} onChange={(e) => change("from", e.target.value)} />
+        </label>
+        <label className="field">
+          <span>Hasta</span>
+          <input className="input" type="date" value={to} min={from} onChange={(e) => change("to", e.target.value)} />
+        </label>
       </div>
 
+      {error && (
+        <div className="alert alert-error" role="alert">
+          {error.message}
+        </div>
+      )}
       {term.length < 2 ? (
-        <Empty icon={<TextSearch size={26} />} title="Escribe al menos 2 letras" />
+        <Empty icon={<TextSearch size={24} />} title="Escribe al menos 2 letras" />
       ) : hits && !hits.length ? (
-        <Empty icon={<TextSearch size={26} />} title="Sin coincidencias">
-          Nadie dijo «{term}» en ninguna reunión transcrita.
+        <Empty icon={<TextSearch size={24} />} title="Sin coincidencias">
+          Nadie dijo «{term}» en {project || from || to ? "las reuniones elegidas" : "ninguna reunión transcrita"}.
         </Empty>
       ) : (
         <div className="search-results">
           {hits && (
-            <div className="muted small">
-              {hits.length} coincidencias en {groups.length} reuniones
-            </div>
+            <p className="muted small" role="status">
+              {hits.length === LIMIT
+                ? `Las ${LIMIT} más recientes`
+                : plural(hits.length, "coincidencia", "coincidencias")}{" "}
+              en {plural(groups.length, "reunión", "reuniones")}
+            </p>
           )}
-          {groups.map(([mid, list]) => {
-            const m = meetings.get(mid);
-            return (
-              <section key={mid} className="glass search-group rise">
-                <Link to={`/meetings/${mid}`} className="search-group-head">
-                  <strong>{m ? meetingTitle(m) : `Reunión #${mid}`}</strong>
-                  <span className="muted small">{m ? fmtDate(m.created_at) : ""}</span>
+          {groups.map(([id, list]) => (
+            <section key={id} className="card search-group">
+              <Link to={`/meetings/${id}`} className="search-group-head">
+                <h2>{meetingTitle({ id, title: list[0].meeting_title })}</h2>
+                <span className="muted small">
+                  {fmtDate(list[0].meeting_date)}
+                  {list[0].project && ` · #${list[0].project}`}
+                </span>
+              </Link>
+              {list.map((h) => (
+                <Link key={h.segment_id} to={`/meetings/${id}?seg=${h.segment_id}`} className="search-hit">
+                  <span className="bubble-ts mono">{fmtTs(h.start)}</span>
+                  <span>
+                    <span className="muted small">{SPEAKER[h.source]}: </span>
+                    {highlight(h.text, term)}
+                  </span>
                 </Link>
-                {list.map((h) => (
-                  <Link key={h.segment_id} to={`/meetings/${mid}?seg=${h.segment_id}`} className="search-hit">
-                    <span className="bubble-ts mono">{fmtTs(h.start)}</span>
-                    <span>{highlight(h.text, term)}</span>
-                  </Link>
-                ))}
-              </section>
-            );
-          })}
+              ))}
+            </section>
+          ))}
         </div>
       )}
     </div>

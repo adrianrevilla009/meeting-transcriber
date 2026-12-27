@@ -1,18 +1,14 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, FileText, FolderKanban, Mic, Search, Sparkles } from "lucide-react";
+import { Mic, Search } from "lucide-react";
 import { api } from "../api";
-import { fmtDuration, fmtRelative, isBusy, meetingTitle, phaseOf } from "../format";
+import { fmtDuration, fmtMonth, fmtRelative, isBusy, meetingTitle, phaseOf, plural } from "../format";
+import { fold } from "../text";
 import type { MeetingItem } from "../types";
-import { Empty, ProgressBar, ProjectTag, Spinner, StatusPill } from "../components/ui";
+import { Chip, Empty, ProgressBar, ProjectTag, SearchBox, Spinner, StatusPill } from "../components/ui";
 
-function greeting() {
-  const h = new Date().getHours();
-  return h < 13 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches";
-}
-
-function MeetingCard({ m, index }: { m: MeetingItem; index: number }) {
+function MeetingCard({ m }: { m: MeetingItem }) {
   const phase = phaseOf(m);
   const busy = isBusy(phase);
   const { data: p } = useQuery({
@@ -25,20 +21,14 @@ function MeetingCard({ m, index }: { m: MeetingItem; index: number }) {
   const duration = fmtDuration(m.created_at, m.finished_at);
 
   return (
-    <Link
-      to={`/meetings/${m.id}`}
-      className={`meeting-card glass rise ${busy ? "is-busy" : ""}`}
-      style={{ animationDelay: `${Math.min(index, 12) * 40}ms` }}
-    >
-      <div className="meeting-card-top">
-        <StatusPill phase={phase} />
+    <Link to={`/meetings/${m.id}`} className="meeting-card">
+      <h3>{meetingTitle(m)}</h3>
+      <div className="meta">
+        <span>{fmtRelative(m.created_at)}</span>
+        {duration && <span>{duration}</span>}
         <ProjectTag name={m.project} />
       </div>
-      <h3 className="meeting-card-title">{meetingTitle(m)}</h3>
-      <div className="meeting-card-meta muted">
-        <CalendarClock size={14} /> {fmtRelative(m.created_at)}
-        {duration && <span>· {duration}</span>}
-      </div>
+      <StatusPill phase={phase} />
       {phase === "transcribing" && (
         <div className="meeting-card-progress">
           <ProgressBar value={ratio} />
@@ -76,103 +66,89 @@ export function Dashboard() {
     [meetings],
   );
   const visible = useMemo(() => {
-    const f = filter.trim().toLowerCase();
+    const f = fold(filter.trim());
     return (meetings ?? []).filter(
-      (m) => (!project || m.project === project) && (!f || meetingTitle(m).toLowerCase().includes(f)),
+      (m) => (!project || m.project === project) && (!f || fold(meetingTitle(m)).includes(f)),
     );
   }, [meetings, project, filter]);
   const processing = (meetings ?? []).filter((m) => isBusy(phaseOf(m))).length;
-
-  const stats = [
-    { icon: FileText, label: "Reuniones", value: meetings?.length ?? "–", tone: "violet" },
-    { icon: Sparkles, label: "En proceso", value: processing, tone: "cyan" },
-    { icon: FolderKanban, label: "Proyectos", value: projects.length, tone: "pink" },
-  ];
+  const groups = useMemo(() => {
+    const byMonth = new Map<string, MeetingItem[]>();
+    for (const m of visible) byMonth.set(fmtMonth(m.created_at), [...(byMonth.get(fmtMonth(m.created_at)) ?? []), m]);
+    return [...byMonth];
+  }, [visible]);
 
   return (
     <div className="page">
-      <section className="hero glass rise">
-        <div className="hero-text">
-          <span className="eyebrow">{greeting()} 👋</span>
-          <h1 className="display">
-            Graba. Transcribe. <span className="gradient-text">Entiende.</span>
-          </h1>
+      <header className="page-head">
+        <div>
+          <h1>Reuniones</h1>
           <p className="muted">
-            Pulsa grabar al empezar la reunión. Al terminar, Whisper la transcribe y la IA redacta un resumen con todo
-            lo relevante — todo en tu máquina.
+            {meetings?.length
+              ? [
+                  plural(meetings.length, "reunión", "reuniones"),
+                  projects.length > 0 && plural(projects.length, "proyecto", "proyectos"),
+                  processing > 0 && `${processing} en proceso`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : "Graba, transcribe y resume tus reuniones sin que nada salga de tu ordenador."}
           </p>
         </div>
-        <button className="record-cta" onClick={() => navigate("/record")}>
-          <span className="record-cta-ring" />
-          <span className="record-cta-core">
-            <Mic size={30} />
-          </span>
-          <span className="record-cta-label">Nueva grabación</span>
+        <button className="btn btn-record" onClick={() => navigate("/record")}>
+          <Mic size={17} /> Nueva grabación
         </button>
-      </section>
+      </header>
 
-      <section className="stats">
-        {stats.map(({ icon: Icon, label, value, tone }, i) => (
-          <div key={label} className="stat glass rise" style={{ animationDelay: `${80 + i * 50}ms` }}>
-            <div className={`stat-icon tone-${tone}`}>
-              <Icon size={18} />
+      {meetings && meetings.length > 0 && (
+        <div className="filters">
+          <SearchBox value={filter} onChange={setFilter} label="Filtrar por título" />
+          {projects.length > 0 && (
+            <div className="chips" role="group" aria-label="Proyecto">
+              <Chip on={!project} onClick={() => setProject(null)}>
+                Todos
+              </Chip>
+              {projects.map((p) => (
+                <Chip key={p} on={project === p} onClick={() => setProject(p)}>
+                  #{p}
+                </Chip>
+              ))}
             </div>
-            <div>
-              <div className="stat-value">{value}</div>
-              <div className="muted small">{label}</div>
-            </div>
-          </div>
-        ))}
-      </section>
-
-      <section>
-        <div className="section-head">
-          <h2>Reuniones</h2>
-          <div className="input-icon input-sm">
-            <Search size={15} />
-            <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filtrar por título" />
-          </div>
+          )}
         </div>
-        {projects.length > 0 && (
-          <div className="chips">
-            <button className={`chip ${!project ? "active" : ""}`} onClick={() => setProject(null)}>
-              Todos
+      )}
+
+      {isLoading && (
+        <div className="center-pad">
+          <Spinner size={22} />
+        </div>
+      )}
+      {error && <div className="alert alert-error">{(error as Error).message}</div>}
+      {meetings && meetings.length === 0 && (
+        <Empty icon={<Mic size={26} />} title="Aún no hay reuniones">
+          Graba la primera y aparecerá aquí con su transcripción y análisis.
+          <p style={{ marginTop: 16 }}>
+            <button className="btn btn-primary" onClick={() => navigate("/record")}>
+              <Mic size={16} /> Grabar ahora
             </button>
-            {projects.map((p) => (
-              <button key={p} className={`chip ${project === p ? "active" : ""}`} onClick={() => setProject(p)}>
-                #{p}
-              </button>
+          </p>
+        </Empty>
+      )}
+      {meetings && meetings.length > 0 && visible.length === 0 && (
+        <Empty icon={<Search size={24} />} title="Sin resultados">
+          Prueba con otro filtro.
+        </Empty>
+      )}
+      {groups.map(([month, list]) => (
+        <section key={month} className="meeting-group">
+          <h2>{month}</h2>
+          <div className="card meeting-list">
+            {list.map((m) => (
+              <MeetingCard key={m.id} m={m} />
             ))}
           </div>
-        )}
-
-        {isLoading && (
-          <div className="center-pad">
-            <Spinner size={22} />
-          </div>
-        )}
-        {error && <div className="alert alert-error">{(error as Error).message}</div>}
-        {meetings && meetings.length === 0 && (
-          <Empty icon={<Mic size={26} />} title="Aún no hay reuniones">
-            Graba la primera y aparecerá aquí con su transcripción y análisis.
-            <div style={{ marginTop: 16 }}>
-              <button className="btn btn-primary" onClick={() => navigate("/record")}>
-                <Mic size={16} /> Grabar ahora
-              </button>
-            </div>
-          </Empty>
-        )}
-        {meetings && meetings.length > 0 && visible.length === 0 && (
-          <Empty icon={<Search size={24} />} title="Sin resultados">
-            Prueba con otro filtro.
-          </Empty>
-        )}
-        <div className="meeting-grid">
-          {visible.map((m, i) => (
-            <MeetingCard key={m.id} m={m} index={i} />
-          ))}
-        </div>
-      </section>
+        </section>
+      ))}
     </div>
   );
 }

@@ -47,7 +47,7 @@ test("login rejects a wrong token and accepts the right one", async ({ page }) =
 
   await page.getByPlaceholder(/MT_API_TOKEN/).fill(token());
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: /Graba\. Transcribe\./ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reuniones", exact: true })).toBeVisible();
 
   await page.reload(); // el token persiste
   await expect(page.getByRole("navigation").getByRole("link", { name: "Reuniones" })).toBeVisible();
@@ -77,7 +77,7 @@ test("record from the browser → Whisper → LLM → summary, search and delete
   await page.getByRole("button", { name: /Audio del ordenador/ }).click(); // solo micro en headless
   await page.getByRole("button", { name: "Empezar a grabar" }).click();
 
-  await expect(page.getByText("En directo")).toBeVisible();
+  await expect(page.locator(".pill-recording")).toBeVisible();
   await expect(page.locator(".lane")).toHaveCount(1);
   await expect(page.locator(".live-badge")).toBeVisible(); // indicador en la barra lateral
   await page.waitForTimeout(16_000); // el audio del fixture dura ~15 s
@@ -93,7 +93,7 @@ test("record from the browser → Whisper → LLM → summary, search and delete
   await expect(page.locator(".summary")).not.toBeEmpty();
 
   // 4. Transcripción: la voz grabada aparece como "Yo".
-  await page.getByRole("button", { name: /Transcripción/ }).click();
+  await page.getByRole("tab", { name: /Transcripción/ }).click();
   await expect(page.locator(".from-mic").first()).toBeVisible();
   await expect(page.locator(".chat")).toContainText(/tarjeta/i);
   await expect(page.locator(".chat")).toContainText(/bizum/i);
@@ -102,7 +102,7 @@ test("record from the browser → Whisper → LLM → summary, search and delete
 
   // 5. Buscar la frase en todas las reuniones lleva de vuelta a ella y la resalta.
   await page.getByRole("navigation").getByRole("link", { name: "Buscar" }).click();
-  await page.getByPlaceholder(/presupuesto/).fill("tarjeta");
+  await page.getByRole("searchbox").fill("tarjeta");
   const group = page.locator(".search-group", { hasText: title });
   await expect(group).toBeVisible();
   await group.locator(".search-hit").first().click();

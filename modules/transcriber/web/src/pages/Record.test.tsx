@@ -24,13 +24,13 @@ describe("Record setup", () => {
   it("offers the live assistant, off by default, and remembers the choice", async () => {
     mockApi({ "GET /meetings": [] });
     renderApp(<Record />);
-    const box = screen.getByRole("checkbox", { name: /Asistente en vivo/ });
-    expect(box).not.toBeChecked();
+    const box = screen.getByRole("button", { name: /Asistente en vivo/ });
+    expect(box).toHaveAttribute("aria-pressed", "false");
     expect(
       screen.getByText(/Trozos de 12 s: respuesta más rápida, transcripción algo menos precisa/),
     ).toBeInTheDocument();
     await userEvent.click(box);
-    expect(box).toBeChecked();
+    expect(box).toHaveAttribute("aria-pressed", "true");
     expect(localStorage.getItem("mt_assistant_live")).toBe("1");
   });
 
@@ -38,7 +38,7 @@ describe("Record setup", () => {
     localStorage.setItem("mt_assistant_live", "1");
     mockApi({ "GET /meetings": [] });
     renderApp(<Record />);
-    expect(screen.getByRole("checkbox", { name: /Asistente en vivo/ })).toBeChecked();
+    expect(screen.getByRole("button", { name: /Asistente en vivo/ })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("cannot start with no sources", async () => {
