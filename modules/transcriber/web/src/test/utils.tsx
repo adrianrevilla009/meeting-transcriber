@@ -106,5 +106,6 @@ export const segment = (p: Partial<Segment> = {}): Segment => ({
   text: "Hola",
   avg_logprob: -0.2,
   low_confidence: false,
+  original_text: null,
   ...p,
 });

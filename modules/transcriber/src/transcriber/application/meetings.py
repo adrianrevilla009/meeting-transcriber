@@ -2,9 +2,10 @@
 
 from collections.abc import Callable
 
+from transcriber.application.export import export
 from transcriber.application.runtime import Runtime
-from transcriber.domain.errors import MeetingNotFound, NotAllowedNow
-from transcriber.domain.models import Chunk, Meeting, MeetingStatus, utcnow
+from transcriber.domain.errors import ItemNotFound, LineNotFound, MeetingNotFound, NotAllowedNow
+from transcriber.domain.models import Chunk, Meeting, MeetingStatus, Segment, utcnow
 
 
 def get(rt: Runtime, meeting_id: int) -> Meeting:
@@ -27,6 +28,38 @@ def add_chunk(
     path = rt.audio.path_for(meeting_id, seq, source, suffix)
     path.write_bytes(data)
     return rt.meetings.add_chunk(meeting_id, source, seq, offset_seconds, str(path))
+
+
+def _export_again(rt: Runtime, meeting: Meeting) -> None:
+    if meeting.status == MeetingStatus.done:  # antes de eso aún no se ha exportado
+        export(rt, meeting)
+
+
+def rename(rt: Runtime, meeting_id: int, title: str | None, project: str | None) -> Meeting:
+    now = get(rt, meeting_id)
+    rt.meetings.rename(
+        meeting_id, now.title if title is None else title.strip(), now.project if project is None else project.strip()
+    )
+    meeting = get(rt, meeting_id)
+    _export_again(rt, meeting)
+    return meeting
+
+
+def correct(rt: Runtime, meeting_id: int, segment_id: int, text: str | None) -> Segment:
+    """Corrige una frase mal transcrita; `None` recupera la original, que nunca se pierde."""
+    meeting = get(rt, meeting_id)
+    segment = rt.meetings.correct(meeting_id, segment_id, text)
+    if segment is None:
+        raise LineNotFound
+    _export_again(rt, meeting)
+    return segment
+
+
+def mark_item(rt: Runtime, meeting_id: int, item_id: int, done: bool) -> None:
+    meeting = get(rt, meeting_id)
+    if not rt.meetings.mark_item(meeting_id, item_id, done):
+        raise ItemNotFound
+    _export_again(rt, meeting)
 
 
 def finish(rt: Runtime, meeting_id: int) -> Meeting:

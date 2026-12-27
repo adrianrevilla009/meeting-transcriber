@@ -1,10 +1,11 @@
 from collections.abc import Sequence
 from pathlib import Path
 
+from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
-from transcriber.domain.models import Meeting, Question, Segment
+from transcriber.domain.models import LABELS, Item, ItemKind, Meeting, Question, Segment
 
-LABELS = {"mic": "Yo", "system": "Otros"}
+SECTIONS = {ItemKind.task: "Tareas", ItemKind.decision: "Decisiones", ItemKind.date: "Fechas"}
 
 
 def fmt_ts(seconds: float) -> str:
@@ -12,7 +13,15 @@ def fmt_ts(seconds: float) -> str:
     return f"{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
 
 
-def render_markdown(meeting: Meeting, segments: Sequence[Segment], questions: Sequence[Question] = ()) -> str:
+def _item(item: Item) -> str:
+    box = f"[{'x' if item.done else ' '}] " if item.kind == ItemKind.task else ""
+    extra = ", ".join(x for x in (item.owner, item.due) if x)
+    return f"- {box}{item.text}{f' ({extra})' if extra else ''} — «{item.quote}» `[{fmt_ts(item.start)}]`"
+
+
+def render_markdown(
+    meeting: Meeting, segments: Sequence[Segment], questions: Sequence[Question] = (), items: Sequence[Item] = ()
+) -> str:
     lines = [
         f"# {meeting.title or 'Reunión ' + str(meeting.id)}",
         "",
@@ -23,6 +32,9 @@ def render_markdown(meeting: Meeting, segments: Sequence[Segment], questions: Se
     ]
     if meeting.summary:
         lines += ["## Resumen", "", meeting.summary, ""]
+    for kind, title in SECTIONS.items():
+        if found := [_item(i) for i in items if i.kind == kind]:
+            lines += [f"## {title}", "", *found, ""]
     if questions:
         lines += ["## Preguntas al asistente", ""]
         for q in questions:
@@ -37,9 +49,16 @@ def render_markdown(meeting: Meeting, segments: Sequence[Segment], questions: Se
     return "\n".join(lines)
 
 
-def export_meeting(meeting: Meeting, segments: Sequence[Segment], questions: Sequence[Question]) -> Path:
+def export_meeting(
+    meeting: Meeting, segments: Sequence[Segment], questions: Sequence[Question], items: Sequence[Item]
+) -> Path:
     s = get_settings()
     s.export_dir.mkdir(parents=True, exist_ok=True)
     path = s.export_dir / f"meeting_{meeting.id}.md"
-    path.write_text(render_markdown(meeting, segments, questions), encoding="utf-8")
+    path.write_text(render_markdown(meeting, segments, questions, items), encoding="utf-8")
     return path
+
+
+def export(rt: Runtime, meeting: Meeting) -> Path:
+    m = rt.meetings
+    return export_meeting(meeting, m.transcript(meeting.id), m.questions(meeting.id), m.items(meeting.id))

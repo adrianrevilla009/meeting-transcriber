@@ -15,6 +15,10 @@ from transcriber.adapters.inbound.api.deps import Auth, Rt
 from transcriber.adapters.inbound.api.errors import PROBLEMS, install_error_handlers
 from transcriber.adapters.inbound.api.schemas import (
     ChunkOut,
+    Correction,
+    ItemChange,
+    ItemOut,
+    MeetingChange,
     MeetingCreate,
     MeetingItem,
     MeetingOut,
@@ -30,7 +34,7 @@ from transcriber.application import meetings
 from transcriber.application.export import render_markdown
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
-from transcriber.domain.models import Chunk, Meeting, Progress, Question, SearchFilter, Segment
+from transcriber.domain.models import Chunk, Item, Meeting, Progress, Question, SearchFilter, Segment
 
 log = logging.getLogger("api")
 MAX_CHUNK_BYTES = 50 * 1024 * 1024
@@ -111,6 +115,12 @@ def get_meeting(meeting_id: int, rt: Rt) -> Meeting:
     return meetings.get(rt, meeting_id)
 
 
+@router.patch("/meetings/{meeting_id}", response_model=MeetingOut)
+def change_meeting(meeting_id: int, body: MeetingChange, rt: Rt) -> Meeting:
+    """Cambia el título o el proyecto."""
+    return meetings.rename(rt, meeting_id, body.title, body.project)
+
+
 @router.get("/meetings/{meeting_id}/progress", response_model=MeetingProgress)
 def meeting_progress(meeting_id: int, rt: Rt) -> Progress:
     meetings.get(rt, meeting_id)
@@ -151,7 +161,8 @@ def transcript(meeting_id: int, rt: Rt, format: Literal["md", "json"] = "md") ->
     if format == "json":
         return [SegmentOut.model_validate(s) for s in segments]
     return PlainTextResponse(
-        render_markdown(meeting, segments, rt.meetings.questions(meeting_id)), media_type="text/markdown; charset=utf-8"
+        render_markdown(meeting, segments, rt.meetings.questions(meeting_id), rt.meetings.items(meeting_id)),
+        media_type="text/markdown; charset=utf-8",
     )
 
 
@@ -165,6 +176,25 @@ def segments_after(
     """Segmentos nuevos (id > after_id) en orden de aparición: sirve para seguir una reunión en directo."""
     meetings.get(rt, meeting_id)
     return rt.meetings.segments_after(meeting_id, after_id, limit)
+
+
+@router.patch("/meetings/{meeting_id}/segments/{segment_id}", response_model=SegmentOut)
+def correct_line(meeting_id: int, segment_id: int, body: Correction, rt: Rt) -> Segment:
+    """Corrige una frase. La original se conserva y se recupera enviando `text: null`."""
+    return meetings.correct(rt, meeting_id, segment_id, body.text)
+
+
+@router.get("/meetings/{meeting_id}/items", response_model=list[ItemOut])
+def list_items(meeting_id: int, rt: Rt) -> list[Item]:
+    """Tareas, decisiones y fechas, cada una con la cita que la respalda."""
+    meetings.get(rt, meeting_id)
+    return rt.meetings.items(meeting_id)
+
+
+@router.patch("/meetings/{meeting_id}/items/{item_id}", status_code=204)
+def mark_item(meeting_id: int, item_id: int, body: ItemChange, rt: Rt) -> None:
+    """Marca una tarea como hecha o pendiente."""
+    meetings.mark_item(rt, meeting_id, item_id, body.done)
 
 
 @router.get("/meetings/{meeting_id}/questions", response_model=list[QuestionOut])

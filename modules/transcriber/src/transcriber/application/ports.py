@@ -6,10 +6,13 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from transcriber.domain.items import RawItem
 from transcriber.domain.models import (
     AnalysisStatus,
     Chunk,
+    Item,
     Meeting,
+    NewItem,
     NewSegment,
     Progress,
     Question,
@@ -28,6 +31,10 @@ class AnalyzerPort(Protocol):
     def summarize(self, transcript_window: str) -> str: ...
 
     def merge(self, partial_summaries: list[str]) -> str: ...
+
+    def extract(self, transcript_window: str) -> list[RawItem]:
+        """Tareas, decisiones y fechas que dice haber encontrado. Nadie las ha comprobado todavía."""
+        ...
 
 
 class AudioStorePort(Protocol):
@@ -53,6 +60,8 @@ class MeetingRepository(Protocol):
 
     def progress(self, meeting_id: int) -> Progress: ...
 
+    def rename(self, meeting_id: int, title: str, project: str) -> None: ...
+
     def finish(self, meeting_id: int, at: datetime) -> None:
         """Marca el fin de la grabación. Repetirlo no cambia nada."""
 
@@ -68,6 +77,18 @@ class MeetingRepository(Protocol):
 
     def transcript(self, meeting_id: int) -> list[Segment]:
         """Toda la transcripción, por orden de tiempo."""
+        ...
+
+    def correct(self, meeting_id: int, segment_id: int, text: str | None) -> Segment | None:
+        """Cambia lo que se enseña de una frase y conserva el original. `None` lo restaura."""
+        ...
+
+    def items(self, meeting_id: int) -> list[Item]:
+        """Tareas, decisiones y fechas, en el orden en que se dijeron."""
+        ...
+
+    def mark_item(self, meeting_id: int, item_id: int, done: bool) -> bool:
+        """False si ese punto no es de la reunión."""
         ...
 
     def segments_after(self, meeting_id: int, after_id: int, limit: int) -> list[Segment]:
@@ -139,9 +160,15 @@ class JobQueue(Protocol):
     def renew_summary(self, job: SummaryJob, now: datetime) -> None: ...
 
     def complete_summary(
-        self, job: SummaryJob, status: AnalysisStatus, summary: str | None = None, error: str | None = None
+        self,
+        job: SummaryJob,
+        status: AnalysisStatus,
+        summary: str | None = None,
+        error: str | None = None,
+        items: Sequence[NewItem] = (),
     ) -> Meeting | None:
-        """Guarda el resultado y devuelve la reunión, o None si el arriendo ya no valía."""
+        """Guarda el resultado (los puntos nuevos sustituyen a los anteriores) y devuelve la reunión, o None si el
+        arriendo ya no valía."""
         ...
 
 

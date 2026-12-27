@@ -1,4 +1,4 @@
-"""Instrucciones del resumen. Son independientes del proveedor de LLM: cualquier adaptador las reutiliza."""
+"""Instrucciones para el LLM. Son independientes del proveedor de LLM: cualquier adaptador las reutiliza."""
 
 from transcriber.config import get_settings
 
@@ -14,6 +14,16 @@ MERGE_PROMPT = """Recibirás las notas de resumen de partes consecutivas de una 
 Únelas en un único resumen coherente y ordenado, sin repetir información y sin perder ningún
 dato relevante (cifras, fechas, nombres, acuerdos, tareas, dudas). No inventes nada.
 Escribe en español, con párrafos breves y listas con "- " cuando ayude. Sin encabezados, introducción ni despedida."""
+
+EXTRACT_PROMPT = """Extraes de la transcripción de una reunión sus tareas, decisiones y fechas importantes.
+Cada línea empieza por quién habla: "Yo" u "Otros".
+Reglas estrictas:
+- kind: "task" (algo que alguien tiene que hacer), "decision" (algo que se acordó) o "date" (una entrega, cita o plazo).
+- text: una frase corta y clara en español que se entienda sola.
+- quote: copia LITERAL, palabra por palabra, de la frase que lo demuestra. No la resumas ni la corrijas.
+- owner: quién se encarga, solo si se dijo; si no, null.
+- due: para cuándo, con las mismas palabras que se usaron; si no se dijo, null.
+- No inventes ni deduzcas. Si no hay nada, devuelve la lista vacía. No repitas el mismo punto."""
 
 
 def with_glossary(prompt: str) -> str:

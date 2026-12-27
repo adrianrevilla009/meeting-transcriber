@@ -15,7 +15,7 @@ El plan de mejora tiene seis fases. Cada una se cierra cuando se cumple su condi
 
 ## Ahora
 
-Fase 6: renombrar y corregir, tareas y decisiones con cita, hablantes y búsqueda por significado.
+Fase 6. Hecho: renombrar, corregir frases, y tareas, decisiones y fechas con cita (#11). Falta: hablantes y búsqueda por significado.
 
 ## Necesita a una persona
 

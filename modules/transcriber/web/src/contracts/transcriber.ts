@@ -57,7 +57,11 @@ export interface paths {
     delete: operations["delete_meeting_meetings__meeting_id__delete"];
     options?: never;
     head?: never;
-    patch?: never;
+    /**
+     * Change Meeting
+     * @description Cambia el título o el proyecto.
+     */
+    patch: operations["change_meeting_meetings__meeting_id__patch"];
     trace?: never;
   };
   "/meetings/{meeting_id}/analyze": {
@@ -115,6 +119,46 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/meetings/{meeting_id}/items": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List Items
+     * @description Tareas, decisiones y fechas, cada una con la cita que la respalda.
+     */
+    get: operations["list_items_meetings__meeting_id__items_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/meetings/{meeting_id}/items/{item_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Mark Item
+     * @description Marca una tarea como hecha o pendiente.
+     */
+    patch: operations["mark_item_meetings__meeting_id__items__item_id__patch"];
     trace?: never;
   };
   "/meetings/{meeting_id}/progress": {
@@ -212,6 +256,26 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/meetings/{meeting_id}/segments/{segment_id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Correct Line
+     * @description Corrige una frase. La original se conserva y se recupera enviando `text: null`.
+     */
+    patch: operations["correct_line_meetings__meeting_id__segments__segment_id__patch"];
     trace?: never;
   };
   "/meetings/{meeting_id}/transcript": {
@@ -324,6 +388,57 @@ export interface components {
      * @enum {string}
      */
     ChunkStatus: "pending" | "processing" | "done" | "failed";
+    /** Correction */
+    Correction: {
+      /**
+       * Text
+       * @description El texto corregido, o `null` para volver al original
+       */
+      text: string | null;
+    };
+    /** ItemChange */
+    ItemChange: {
+      /** Done */
+      done: boolean;
+    };
+    /**
+     * ItemKind
+     * @enum {string}
+     */
+    ItemKind: "task" | "decision" | "date";
+    /**
+     * ItemOut
+     * @description Tarea, decisión o fecha. `quote` se dijo literalmente en `segment_id`.
+     */
+    ItemOut: {
+      /** Done */
+      done: boolean;
+      /** Due */
+      due: string | null;
+      /** Id */
+      id: number;
+      kind: components["schemas"]["ItemKind"];
+      /** Owner */
+      owner: string | null;
+      /** Quote */
+      quote: string;
+      /** Segment Id */
+      segment_id: number;
+      /** Start */
+      start: number;
+      /** Text */
+      text: string;
+    };
+    /**
+     * MeetingChange
+     * @description Lo que no se envía no cambia.
+     */
+    MeetingChange: {
+      /** Project */
+      project?: string | null;
+      /** Title */
+      title?: string | null;
+    };
     /** MeetingCreate */
     MeetingCreate: {
       /**
@@ -459,6 +574,8 @@ export interface components {
       id: number;
       /** Low Confidence */
       low_confidence: boolean;
+      /** Original Text */
+      original_text: string | null;
       /**
        * Source
        * @enum {string}
@@ -677,6 +794,50 @@ export interface operations {
       };
     };
   };
+  change_meeting_meetings__meeting_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["MeetingChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["MeetingOut"];
+        };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
   reanalyze_meetings__meeting_id__analyze_post: {
     parameters: {
       query?: never;
@@ -782,6 +943,89 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["MeetingOut"];
         };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  list_items_meetings__meeting_id__items_get: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ItemOut"][];
+        };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  mark_item_meetings__meeting_id__items__item_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+        item_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["ItemChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Error */
       "4XX": {
@@ -987,6 +1231,51 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SegmentOut"][];
+        };
+      };
+      /** @description Error */
+      "4XX": {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": {
+            /** Detail */
+            detail: string;
+            /** Status */
+            status: number;
+            /** Title */
+            title: string;
+          };
+        };
+      };
+    };
+  };
+  correct_line_meetings__meeting_id__segments__segment_id__patch: {
+    parameters: {
+      query?: never;
+      header?: {
+        authorization?: string;
+      };
+      path: {
+        meeting_id: number;
+        segment_id: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Correction"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SegmentOut"];
         };
       };
       /** @description Error */

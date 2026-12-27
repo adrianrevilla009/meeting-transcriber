@@ -8,7 +8,7 @@ const TOKEN = process.env.MT_API_TOKEN ?? "e2e-mt-token-0123456789abcdef";
 const auth = { Authorization: `Bearer ${TOKEN}` };
 const PROJECT = "__e2e_a11y__";
 const LINES =
-  "Hola a todos.\n¿Qué día es la entrega del presupuesto?\n[?] Creo que el jueves, en www.una-direccion-larguisima-que-no-cabe-en-un-telefono.example.com/ruta";
+  "Hola a todos, hay que llamar a Marta mañana.\n¿Qué día es la entrega del presupuesto?\n[?] Creo que el jueves, en www.una-direccion-larguisima-que-no-cabe-en-un-telefono.example.com/ruta";
 
 let done = 0;
 let live = 0;
@@ -47,7 +47,7 @@ const pages: [name: string, path: () => string, ready: string][] = [
   ["login", () => "/", ".login-card"],
   ["meetings", () => "/", ".meeting-card"],
   ["record", () => "/record", ".record-form"],
-  ["summary", () => `/meetings/${done}`, ".summary"],
+  ["summary", () => `/meetings/${done}`, ".items"],
   ["transcript", () => `/meetings/${done}?seg=1`, ".bubble-row"],
   ["live", () => `/meetings/${live}`, ".split .bubble-row"],
   ["search", () => `/search?q=presupuesto`, ".search-hit"],

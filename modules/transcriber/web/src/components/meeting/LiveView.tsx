@@ -8,7 +8,7 @@ export function LiveView({ meetingId, phase, segments }: { meetingId: number; ph
   return (
     <div className="split">
       <section className="card panel" aria-label="Transcripción en directo" tabIndex={0}>
-        <Transcript segments={segments} phase={phase} follow />
+        <Transcript meetingId={meetingId} segments={segments} phase={phase} follow />
       </section>
       <section className="card panel" aria-label="Asistente" tabIndex={0}>
         <AssistantPanel meetingId={meetingId} />

@@ -95,7 +95,7 @@ class ChunkRow(Base):
 
 
 class SegmentRow(Base):
-    """Transcripción cruda. Inmutable: es la fuente de verdad."""
+    """`text` es lo que se enseña y se busca; `original_text` guarda lo que escribió Whisper si alguien lo corrigió."""
 
     __tablename__ = "segments"
 
@@ -109,6 +109,7 @@ class SegmentRow(Base):
     avg_logprob: Mapped[float | None] = mapped_column(Float, nullable=True)
     no_speech_prob: Mapped[float | None] = mapped_column(Float, nullable=True)
     low_confidence: Mapped[bool] = mapped_column(default=False)
+    original_text: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     def to_domain(self) -> Segment:
         return Segment(
@@ -121,7 +122,22 @@ class SegmentRow(Base):
             avg_logprob=self.avg_logprob,
             no_speech_prob=self.no_speech_prob,
             low_confidence=self.low_confidence,
+            original_text=self.original_text,
         )
+
+
+class ItemRow(Base):
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    meeting_id: Mapped[int] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"), index=True)
+    segment_id: Mapped[int] = mapped_column(ForeignKey("segments.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(String(20))
+    text: Mapped[str] = mapped_column(Text)
+    quote: Mapped[str] = mapped_column(Text)
+    owner: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    due: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    done: Mapped[bool] = mapped_column(default=False)
 
 
 class QuestionRow(Base):

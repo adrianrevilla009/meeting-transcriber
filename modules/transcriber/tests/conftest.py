@@ -60,9 +60,9 @@ def session(env):
 
 @pytest.fixture(autouse=True)
 def _reset_fake_analyzer():
-    FakeAnalyzer.script = ""
+    FakeAnalyzer.script, FakeAnalyzer.items = "", []
     yield
-    FakeAnalyzer.script = ""
+    FakeAnalyzer.script, FakeAnalyzer.items = "", []
 
 
 @pytest.fixture
