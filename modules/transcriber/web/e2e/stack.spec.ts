@@ -22,6 +22,28 @@ async function createMeeting(request: APIRequestContext, title: string): Promise
   return ((await res.json()) as { id: number }).id;
 }
 
+async function startRecording(page: Page, title: string) {
+  await page.goto("/record");
+  await page.getByPlaceholder("Kickoff con cliente").fill(title);
+  await page.getByPlaceholder("pagos").fill(PROJECT);
+  await page.getByRole("button", { name: /Audio del ordenador/ }).click(); // solo micro en headless
+  await page.getByRole("button", { name: "Empezar a grabar" }).click();
+  await expect(page.getByText("En directo")).toBeVisible();
+}
+
+async function meetingByTitle(request: APIRequestContext, title: string) {
+  const res = await request.get(`/api/meetings?project=${PROJECT}`, { headers: auth });
+  const all = (await res.json()) as { id: number; title: string; status: string }[];
+  return all.find((m) => m.title === title)!;
+}
+
+/** Líneas ya transcritas de la reunión. */
+async function lines(request: APIRequestContext, title: string): Promise<number> {
+  const { id } = await meetingByTitle(request, title);
+  const res = await request.get(`/api/meetings/${id}/segments`, { headers: auth });
+  return ((await res.json()) as unknown[]).length;
+}
+
 async function upload(request: APIRequestContext, id: number, seq: number, text: string, source = "system") {
   const res = await request.post(`/api/meetings/${id}/chunks`, {
     headers: auth,
@@ -66,6 +88,45 @@ test("recording in the browser goes through the whole stack and produces a summa
 
   await page.getByRole("button", { name: /Transcripción/ }).click();
   await expect(page.locator(".from-mic").first()).toBeVisible(); // la voz grabada aparece como "Yo"
+});
+
+test("a network cut during the recording loses nothing: the audio waits and is sent later", async ({
+  page,
+  context,
+  request,
+}) => {
+  test.setTimeout(3 * 60_000);
+  const title = `e2e sin red ${Date.now()}`;
+  await loggedIn(page);
+  await startRecording(page, title);
+  await context.setOffline(true);
+  await page.waitForTimeout(12_000);
+  await page.getByRole("button", { name: "Terminar reunión" }).click();
+  await expect(page.locator(".pending-uploads")).toContainText(title, { timeout: 30_000 });
+  expect((await meetingByTitle(request, title)).status).toBe("recording"); // todavía no ha llegado nada
+
+  await context.setOffline(false);
+  await expect(page.locator(".pending-uploads")).toBeHidden({ timeout: 40_000 });
+  await expect.poll(() => lines(request, title), { timeout: 60_000 }).toBeGreaterThan(0);
+});
+
+test("closing the tab in the middle of a recording keeps the audio, and opening the app sends it", async ({
+  page,
+  context,
+  request,
+}) => {
+  test.setTimeout(3 * 60_000);
+  const title = `e2e pestaña cerrada ${Date.now()}`;
+  await loggedIn(page);
+  await startRecording(page, title);
+  await page.waitForTimeout(12_000);
+  await page.close(); // como si el navegador se hubiera colgado
+
+  const next = await context.newPage();
+  await loggedIn(next);
+  await next.goto("/");
+  await expect(next.getByText(`Grabación recuperada: ${title}`)).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => lines(request, title), { timeout: 60_000 }).toBeGreaterThan(0);
 });
 
 test("the assistant tab answers a manual question through nginx and the privacy filter", async ({ page, request }) => {

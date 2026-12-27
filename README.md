@@ -117,6 +117,10 @@ Las migraciones (Alembic) viven en `modules/transcriber/src/transcriber/adapters
 se aplican solas al arrancar la API o el worker, sin perder datos. Una base creada antes de tenerlas se adopta sola.
 
 ### Si algo se corta a medias
+**Si se corta la red o se cierra el navegador mientras grabas**, el audio espera en el propio navegador (IndexedDB) y se
+envía al volver la conexión o al abrir la web otra vez; en cuanto el servidor confirma cada trozo, la copia local se
+borra. Lo máximo que se puede perder si el navegador se cuelga son los últimos 5 segundos.
+
 Cada trozo y cada resumen se reservan con un arriendo que se renueva mientras se trabaja. Si el worker muere, otro
 (o el mismo al volver) lo recoge pasados `MT_WORKER_LEASE_SECONDS` (120). Un trozo que falla se reintenta hasta
 `MT_MAX_ATTEMPTS` (3) veces; después se puede reintentar desde la web. Resumir no detiene la transcripción.

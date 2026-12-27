@@ -1,11 +1,9 @@
 /**
  * Captura en el navegador, equivalente a agent/capture_agent.py:
  * cada fuente (micrófono / audio del sistema) se graba por separado, se corta en trozos de
- * CHUNK_SECONDS, se pasa a WAV mono 16 kHz y se sube a la API con reintentos.
+ * CHUNK_SECONDS, se pasa a WAV mono 16 kHz y se entrega a la bandeja de salida (outbox.ts).
  * Los offsets se calculan por muestras, no por reloj, para que no deriven.
  */
-import { api, ApiError } from "../api";
-
 export type Source = "mic" | "system";
 export const CHUNK_SECONDS = 45;
 /** Trozos cortos para el asistente en vivo: la respuesta llega antes, a costa de algo de precisión. */
@@ -138,22 +136,30 @@ export class ChunkAccumulator {
     if (this.partLen >= minSeconds * this.sampleRate) this.emit();
   }
 
-  private emit() {
-    if (!this.partLen) return;
+  /** El trozo que se está llenando, sin cerrarlo: para guardar una copia por si la página se cierra de golpe. */
+  snapshot(): AudioChunk | null {
+    if (!this.partLen) return null;
     const all = new Float32Array(this.partLen);
     let o = 0;
     for (const p of this.parts) {
       all.set(p, o);
       o += p.length;
     }
-    this.onChunk({
-      seq: this.seq++,
+    return {
+      seq: this.seq,
       source: this.source,
       offset: this.chunkStart / this.sampleRate,
       seconds: all.length / this.sampleRate,
       blob: encodeWav(resample(all, this.sampleRate, TARGET_SR), TARGET_SR),
-    });
-    this.chunkStart += all.length;
+    };
+  }
+
+  private emit() {
+    const chunk = this.snapshot();
+    if (!chunk) return;
+    this.onChunk(chunk);
+    this.seq++;
+    this.chunkStart += this.partLen;
     this.parts = [];
     this.partLen = 0;
   }
@@ -191,6 +197,8 @@ export class SourceCapture {
     };
   }
 
+  snapshot = () => this.acc.snapshot();
+
   async stop() {
     await new Promise<void>((resolve) => {
       this.onFinal = resolve;
@@ -201,82 +209,5 @@ export class SourceCapture {
     this.src.disconnect();
     this.node.disconnect();
     this.sink.disconnect();
-  }
-}
-
-export interface UploadStats {
-  sent: number;
-  queued: number;
-  failed: number;
-  retrying: boolean;
-  secondsSent: number;
-}
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-export class Uploader {
-  private queue: AudioChunk[] = [];
-  private busy = false;
-  private waiters: (() => void)[] = [];
-  stats: UploadStats = { sent: 0, queued: 0, failed: 0, retrying: false, secondsSent: 0 };
-
-  constructor(
-    private meetingId: number,
-    private onStats: (s: UploadStats) => void,
-    private retryBaseMs = 1000,
-  ) {}
-
-  add(c: AudioChunk) {
-    this.queue.push(c);
-    this.update({ queued: this.stats.queued + 1 });
-    void this.pump();
-  }
-
-  private update(patch: Partial<UploadStats>) {
-    this.stats = { ...this.stats, ...patch };
-    this.onStats(this.stats);
-  }
-
-  private async pump() {
-    if (this.busy) return;
-    this.busy = true;
-    while (this.queue.length) {
-      const c = this.queue[0];
-      let ok = false;
-      for (let attempt = 1; attempt <= 6 && !ok; attempt++) {
-        try {
-          const form = new FormData();
-          form.append(
-            "file",
-            new File([c.blob], `${String(c.seq).padStart(6, "0")}_${c.source}.wav`, { type: "audio/wav" }),
-          );
-          form.append("seq", String(c.seq));
-          form.append("offset_seconds", c.offset.toFixed(3));
-          form.append("source", c.source);
-          await api.uploadChunk(this.meetingId, form);
-          ok = true;
-        } catch (e) {
-          // 4xx (salvo timeouts/limitación) no se arregla reintentando.
-          if (e instanceof ApiError && e.status >= 400 && e.status < 500 && ![408, 429].includes(e.status)) break;
-          this.update({ retrying: true });
-          await sleep(Math.min(this.retryBaseMs * 2 ** attempt, 15 * this.retryBaseMs));
-        }
-      }
-      this.queue.shift();
-      this.update({
-        queued: this.stats.queued - 1,
-        sent: this.stats.sent + (ok ? 1 : 0),
-        failed: this.stats.failed + (ok ? 0 : 1),
-        secondsSent: this.stats.secondsSent + (ok ? c.seconds : 0),
-        retrying: false,
-      });
-    }
-    this.busy = false;
-    this.waiters.splice(0).forEach((w) => w());
-  }
-
-  idle(): Promise<void> {
-    if (!this.busy && !this.queue.length) return Promise.resolve();
-    return new Promise((r) => this.waiters.push(r));
   }
 }

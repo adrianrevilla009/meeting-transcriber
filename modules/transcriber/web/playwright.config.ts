@@ -24,6 +24,7 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     launchOptions: {
+      executablePath: process.env.PW_EXECUTABLE, // un Chromium ya instalado, en lugar del de Playwright
       args: [
         "--use-fake-ui-for-media-stream",
         "--use-fake-device-for-media-stream",

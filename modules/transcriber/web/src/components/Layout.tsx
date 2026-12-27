@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { AudioLines, Cpu, LayoutDashboard, LogOut, Mic, Search, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { fmtTs } from "../format";
+import { Spinner } from "./ui";
 import { useElapsed, useRecorder } from "../recorder/RecorderContext";
 
 export function Logo() {
@@ -30,6 +31,21 @@ function LiveBadge() {
       <span>{rec.phase === "stopping" ? "Finalizando…" : "Grabando"}</span>
       <span className="mono">{fmtTs(elapsed)}</span>
     </button>
+  );
+}
+
+function PendingUploads() {
+  const { pending } = useRecorder();
+  if (!pending.length) return null;
+  return (
+    <div className="pending-uploads" role="status">
+      <Spinner size={14} />
+      <span>
+        {pending.length === 1
+          ? `Enviando «${pending[0].title || `reunión #${pending[0].meetingId}`}»`
+          : `Enviando ${pending.length} grabaciones`}
+      </span>
+    </div>
   );
 }
 
@@ -81,6 +97,7 @@ export function Layout({ onLogout }: { onLogout: () => void }) {
       <aside className="sidebar">
         <Logo />
         <LiveBadge />
+        <PendingUploads />
         <nav className="nav">
           {nav.map(({ to, icon: Icon, label, end }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
