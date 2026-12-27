@@ -58,12 +58,12 @@ check: ## Comprueba que docker (y ollama en modo host) estan disponibles
 
 models: whisper-model llm-model ## Descarga Whisper y el LLM solo si no estan ya
 
-whisper-model: ## Descarga el modelo Whisper al volumen si falta
+whisper-model: ## Descarga al volumen el modelo de Whisper y los de voces si faltan
 	@$(COMPOSE) build -q api
-	@if $(COMPOSE) run --rm --no-deps -T api sh -c 'ls /data/models/models--*faster-whisper-$(WHISPER)/snapshots/*/model.bin >/dev/null 2>&1'; then \
-	  echo "OK: Whisper '$(WHISPER)' ya instalado"; \
+	@if $(COMPOSE) run --rm --no-deps -T api sh -c 'ls /data/models/models--*faster-whisper*$(WHISPER)/snapshots/*/model.bin /data/models/speakers/voiceprint.onnx >/dev/null 2>&1'; then \
+	  echo "OK: Whisper '$(WHISPER)' y voces ya instalados"; \
 	else \
-	  echo "Descargando Whisper '$(WHISPER)'..."; \
+	  echo "Descargando Whisper '$(WHISPER)' y voces..."; \
 	  docker compose --profile setup run --rm models; \
 	fi
 

@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, FileText } from "lucide-react";
-import { SPEAKER, type Phase } from "../../format";
+import { api } from "../../api";
+import { speakerOf, type Phase } from "../../format";
 import { fold } from "../../text";
 import type { Segment } from "../../types";
 import { Chip, Empty, SearchBox, Spinner } from "../ui";
 import { Line } from "./Line";
+import { Speakers } from "./Speakers";
 
 /** Una frase corregida a mano ya no es dudosa. */
 const isDoubtful = (s: Segment) => s.low_confidence && s.original_text == null;
@@ -25,6 +28,14 @@ export function Transcript({
 }) {
   const [q, setQ] = useState("");
   const [onlyDoubtful, setOnlyDoubtful] = useState(false);
+  // Se vuelven a pedir cuando en la transcripción aparece una voz nueva.
+  const voices = segments.reduce((most, s) => Math.max(most, s.speaker ?? 0), 0);
+  const { data: heard = [] } = useQuery({
+    queryKey: ["speakers", meetingId, voices],
+    queryFn: () => api.speakers(meetingId),
+    enabled: voices > 0,
+    placeholderData: (before) => before,
+  });
   const container = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -80,13 +91,14 @@ export function Transcript({
         )}
         <span className="muted small">{segments.length} frases</span>
       </div>
+      <Speakers meetingId={meetingId} speakers={heard} />
       <div className="chat" ref={container}>
         {visible.map((s, i) => {
           const prev = visible[i - 1];
-          const first = !prev || prev.source !== s.source;
+          const first = !prev || prev.source !== s.source || speakerOf(prev, heard) !== speakerOf(s, heard);
           return (
             <div key={s.id} data-seg={s.id} className={`bubble-row from-${s.source} ${first ? "first" : ""}`}>
-              {first && <div className="bubble-who">{SPEAKER[s.source] ?? s.source}</div>}
+              {first && <div className="bubble-who">{speakerOf(s, heard)}</div>}
               <Line meetingId={meetingId} segment={s} query={needle} />
             </div>
           );

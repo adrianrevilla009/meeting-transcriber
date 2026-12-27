@@ -1,5 +1,6 @@
 """Repositorios sobre SQLAlchemy. Cada método abre su sesión y confirma: quien los usa no ve transacciones."""
 
+import json
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import datetime
@@ -29,6 +30,7 @@ from transcriber.adapters.outbound.persistence.tables import (
     MeetingRow,
     QuestionRow,
     SegmentRow,
+    SpeakerRow,
 )
 from transcriber.application.ports import ChunkJob, SummaryJob
 from transcriber.domain.errors import MeetingNotFound
@@ -48,6 +50,7 @@ from transcriber.domain.models import (
     SearchHit,
     Segment,
 )
+from transcriber.domain.speakers import Speaker
 from transcriber.domain.text import fold
 
 NewSession = Callable[[], Session]
@@ -126,7 +129,13 @@ class SqlMeetings:
         with self._new_session() as s:
             audio = select(ChunkRow.path).where(ChunkRow.meeting_id == meeting_id, ChunkRow.path.is_not(None))
             paths = [p for p in s.scalars(audio) if p]
-            for table in (ItemRow, QuestionRow, SegmentRow, ChunkRow):  # SQLite no aplica el borrado en cascada
+            for table in (
+                ItemRow,
+                QuestionRow,
+                SpeakerRow,
+                SegmentRow,
+                ChunkRow,
+            ):  # SQLite no aplica el borrado en cascada
                 s.execute(delete(table).where(table.meeting_id == meeting_id))
             s.execute(delete(MeetingRow).where(MeetingRow.id == meeting_id))
             s.commit()
@@ -201,6 +210,18 @@ class SqlMeetings:
             found = _changed(
                 s, update(ItemRow).where(ItemRow.id == item_id, ItemRow.meeting_id == meeting_id).values(done=done)
             )
+            s.commit()
+            return found
+
+    def speakers(self, meeting_id: int) -> list[Speaker]:
+        query = select(SpeakerRow).where(SpeakerRow.meeting_id == meeting_id).order_by(SpeakerRow.number)
+        with self._new_session() as s:
+            return [row.to_domain() for row in s.scalars(query)]
+
+    def name_speaker(self, meeting_id: int, number: int, name: str) -> bool:
+        same = and_(SpeakerRow.meeting_id == meeting_id, SpeakerRow.number == number)
+        with self._new_session() as s:
+            found = _changed(s, update(SpeakerRow).where(same).values(name=name))
             s.commit()
             return found
 
@@ -293,7 +314,9 @@ class SqlJobs:
             s.execute(self._own_chunk(job).values(claimed_at=now))
             s.commit()
 
-    def complete_chunk(self, job: ChunkJob, segments: Sequence[NewSegment], now: datetime) -> bool:
+    def complete_chunk(
+        self, job: ChunkJob, segments: Sequence[NewSegment], now: datetime, speakers: Sequence[Speaker] = ()
+    ) -> bool:
         with self._new_session() as s:
             done = self._own_chunk(job).values(status=ChunkStatus.done, processed_at=now, claimed_by=None, error=None)
             if not _changed(s, done):
@@ -309,11 +332,25 @@ class SqlJobs:
                     avg_logprob=n.avg_logprob,
                     no_speech_prob=n.no_speech_prob,
                     low_confidence=n.low_confidence,
+                    speaker=n.speaker,
                 )
                 for n in segments
             )
+            self._learn(s, job.chunk.meeting_id, speakers)
             s.commit()
             return True
+
+    @staticmethod
+    def _learn(s: Session, meeting_id: int, speakers: Sequence[Speaker]) -> None:
+        """Guarda las huellas. Si otro worker dio de alta a la misma persona a la vez, el índice único hace fallar este
+        trozo, que se repite ya conociéndola. El nombre no se toca: lo pone una persona."""
+        rows = {r.number: r for r in s.scalars(select(SpeakerRow).where(SpeakerRow.meeting_id == meeting_id))}
+        for speaker in speakers:
+            row = rows.get(speaker.number)
+            if row is None:
+                row = SpeakerRow(meeting_id=meeting_id, number=speaker.number)
+                s.add(row)
+            row.voiceprint = json.dumps([round(x, 5) for x in speaker.voiceprint])
 
     def reject_chunk(self, job: ChunkJob, error: str, retry_at: datetime | None) -> None:
         with self._new_session() as s:
@@ -345,6 +382,8 @@ class SqlJobs:
             rows = s.scalars(select(MeetingRow).where(MeetingRow.status == MeetingStatus.finished, ~is_open)).all()
             for row in rows:
                 row.status = MeetingStatus.done
+            closed = [row.id for row in rows]
+            s.execute(update(SpeakerRow).where(SpeakerRow.meeting_id.in_(closed)).values(voiceprint=None))
             s.commit()
             return [row.to_domain() for row in rows]
 

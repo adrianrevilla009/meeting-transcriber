@@ -20,7 +20,11 @@ async function create(request: APIRequestContext, title: string): Promise<number
     await request.post(`/api/meetings/${id}/chunks`, {
       headers: auth,
       multipart: {
-        file: { name: "chunk.txt", mimeType: "text/plain", buffer: Buffer.from(LINES, "utf8") },
+        file: {
+          name: "chunk.txt",
+          mimeType: "text/plain",
+          buffer: Buffer.from(source === "mic" ? LINES : LINES.replace(/^/gm, "@1 ").replace("@1 ¿", "@2 ¿"), "utf8"),
+        },
         seq: String(seq),
         offset_seconds: String(seq * 20),
         source,

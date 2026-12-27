@@ -11,6 +11,7 @@ from transcriber.application.ports import (
     AnalyzerPort,
     AudioStorePort,
     AuditPort,
+    DiarizerPort,
     JobQueue,
     LlmStatus,
     MeetingRepository,
@@ -26,5 +27,6 @@ class Runtime:
     audit: AuditPort
     audio: AudioStorePort
     transcriber: Callable[[], TranscriberPort]
+    diarizer: Callable[[], DiarizerPort | None]
     analyzer: Callable[[], AnalyzerPort | None]
     llm_status: Callable[[], LlmStatus]

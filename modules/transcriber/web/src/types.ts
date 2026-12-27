@@ -11,6 +11,7 @@ export type MeetingStatus = Schemas["MeetingStatus"];
 export type AnalysisStatus = Schemas["AnalysisStatus"];
 export type Progress = Schemas["MeetingProgress"];
 export type Segment = Schemas["SegmentOut"];
+export type Speaker = Schemas["SpeakerOut"];
 export type Item = Schemas["ItemOut"];
 export type SearchHit = Schemas["SearchHitOut"];
 export type SystemInfo = Schemas["SystemInfo"];

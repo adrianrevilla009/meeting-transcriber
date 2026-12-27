@@ -15,6 +15,11 @@ class ItemNotFound(NotFound):
         super().__init__("Ese punto no está en la reunión")
 
 
+class SpeakerNotFound(NotFound):
+    def __init__(self) -> None:
+        super().__init__("Esa persona no está en la reunión")
+
+
 class MeetingNotFound(NotFound):
     def __init__(self) -> None:
         super().__init__("Reunión no encontrada")

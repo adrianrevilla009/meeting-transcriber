@@ -117,3 +117,42 @@ it("renames the meeting and moves it to another project", async () => {
   expect(await screen.findByRole("heading", { name: /Revisión/ })).toBeInTheDocument();
   expect(sent(calls)).toEqual([["/meetings/1", { title: "Revisión", project: "pagos" }]]);
 });
+
+describe("who speaks", () => {
+  const voices = {
+    "GET /meetings/1/transcript": [
+      segment({ id: 1, text: "Hola", speaker: 1 }),
+      segment({ id: 2, text: "Buenas", speaker: 2 }),
+      segment({ id: 3, text: "Soy yo", source: "mic" }),
+    ],
+    "GET /meetings/1/speakers": [
+      { number: 1, name: "Ana" },
+      { number: 2, name: "" },
+    ],
+  };
+  const names = () => Array.from(document.querySelectorAll(".bubble-who")).map((n) => n.textContent);
+
+  it("tells the voices apart and lets you name them", async () => {
+    const calls = setup({ ...voices, "PUT /meetings/1/speakers/2": undefined });
+    await userEvent.click(await screen.findByRole("tab", { name: /Transcripción/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Poner nombre a Persona 2" }));
+    expect(names()).toEqual(["Ana", "Persona 2", "Yo"]);
+    await userEvent.type(screen.getByRole("textbox", { name: "Nombre de Persona 2" }), " Marta {Enter}");
+    expect(await screen.findByRole("button", { name: "Poner nombre a Marta" })).toBeInTheDocument();
+    expect(names()).toEqual(["Ana", "Marta", "Yo"]);
+    const put = calls.find((c) => c.method === "PUT")!;
+    expect(JSON.parse(put.init.body as string)).toEqual({ name: "Marta" });
+  });
+
+  it("says so when the name could not be saved", async () => {
+    setup({
+      ...voices,
+      "PUT /meetings/1/speakers/2": new Response(JSON.stringify({ detail: "BD caída" }), { status: 500 }),
+    });
+    await userEvent.click(await screen.findByRole("tab", { name: /Transcripción/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Poner nombre a Persona 2" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Nombre de Persona 2" }), "Marta{Enter}");
+    expect(await screen.findByText("BD caída")).toBeInTheDocument();
+    expect(names()).toContain("Persona 2");
+  });
+});

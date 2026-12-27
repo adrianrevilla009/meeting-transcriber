@@ -1,5 +1,6 @@
 """Tablas (SQLAlchemy) y su paso a objetos del dominio. Fuera de la persistencia nadie las conoce."""
 
+import json
 from datetime import UTC, datetime
 
 from sqlalchemy import DateTime, Enum, Float, ForeignKey, Index, Integer, String, Text
@@ -16,6 +17,7 @@ from transcriber.domain.models import (
     Segment,
     utcnow,
 )
+from transcriber.domain.speakers import Speaker
 
 
 class Base(DeclarativeBase):
@@ -110,6 +112,7 @@ class SegmentRow(Base):
     no_speech_prob: Mapped[float | None] = mapped_column(Float, nullable=True)
     low_confidence: Mapped[bool] = mapped_column(default=False)
     original_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    speaker: Mapped[int | None] = mapped_column(Integer, nullable=True)  # speakers.number
 
     def to_domain(self) -> Segment:
         return Segment(
@@ -123,7 +126,25 @@ class SegmentRow(Base):
             no_speech_prob=self.no_speech_prob,
             low_confidence=self.low_confidence,
             original_text=self.original_text,
+            speaker=self.speaker,
         )
+
+
+class SpeakerRow(Base):
+    """Una voz distinta de la reunión. La huella solo hace falta para reconocerla mientras se transcribe: al acabar se
+    borra (ADR 0008)."""
+
+    __tablename__ = "speakers"
+    __table_args__ = (Index("uq_speakers_meeting_number", "meeting_id", "number", unique=True),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    meeting_id: Mapped[int] = mapped_column(ForeignKey("meetings.id", ondelete="CASCADE"))
+    number: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    voiceprint: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON
+
+    def to_domain(self) -> Speaker:
+        return Speaker(self.number, self.name, tuple(json.loads(self.voiceprint)) if self.voiceprint else ())
 
 
 class ItemRow(Base):

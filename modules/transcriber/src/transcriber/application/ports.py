@@ -20,11 +20,18 @@ from transcriber.domain.models import (
     SearchHit,
     Segment,
 )
+from transcriber.domain.speakers import Speaker, Voice
 from transcriber.domain.transcription import RawSegment
 
 
 class TranscriberPort(Protocol):
     def transcribe(self, path: Path) -> list[RawSegment]: ...
+
+
+class DiarizerPort(Protocol):
+    def voices(self, path: Path) -> list[Voice]:
+        """Las voces distintas que se oyen en ese audio."""
+        ...
 
 
 class AnalyzerPort(Protocol):
@@ -91,6 +98,14 @@ class MeetingRepository(Protocol):
         """False si ese punto no es de la reunión."""
         ...
 
+    def speakers(self, meeting_id: int) -> list[Speaker]:
+        """Las voces distintas de la reunión, por orden de aparición."""
+        ...
+
+    def name_speaker(self, meeting_id: int, number: int, name: str) -> bool:
+        """False si esa persona no está en la reunión."""
+        ...
+
     def segments_after(self, meeting_id: int, after_id: int, limit: int) -> list[Segment]:
         """Lo que se ha añadido después de `after_id`, por orden de llegada."""
         ...
@@ -131,8 +146,11 @@ class JobQueue(Protocol):
 
     def renew_chunk(self, job: ChunkJob, now: datetime) -> None: ...
 
-    def complete_chunk(self, job: ChunkJob, segments: Sequence[NewSegment], now: datetime) -> bool:
-        """Guarda la transcripción del trozo. False si el arriendo ya era de otro: entonces no guarda nada."""
+    def complete_chunk(
+        self, job: ChunkJob, segments: Sequence[NewSegment], now: datetime, speakers: Sequence[Speaker] = ()
+    ) -> bool:
+        """Guarda la transcripción del trozo y las voces oídas. False si el arriendo ya era de otro: entonces no guarda
+        nada."""
         ...
 
     def reject_chunk(self, job: ChunkJob, error: str, retry_at: datetime | None) -> None:

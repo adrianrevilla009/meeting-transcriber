@@ -12,6 +12,7 @@ si una cambia, se crea otra que la sustituye y se enlazan. Plantilla: [0000](000
 | [0005](0005-repositorios-en-lugar-de-sesiones.md) | El núcleo habla con repositorios, no con sesiones de base de datos | Aceptada |
 | [0006](0006-las-respuestas-del-asistente-viven-con-la-reunion.md) | Las respuestas del asistente viven con la reunión, en el módulo 1 | Aceptada |
 | [0007](0007-corregir-sin-perder-el-original.md) | Corregir la transcripción sin perder el original, y nada extraído sin cita | Aceptada |
+| [0008](0008-distinguir-voces-en-local.md) | Distinguir quién habla en local, trozo a trozo | Aceptada |
 
 Las decisiones de detalle de privacy-shield, anteriores a este registro, están en
 [modules/privacy-shield/DECISIONS.md](../../modules/privacy-shield/DECISIONS.md).

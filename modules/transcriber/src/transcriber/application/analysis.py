@@ -8,6 +8,7 @@ from transcriber.application.ports import AnalyzerPort
 from transcriber.config import get_settings
 from transcriber.domain.items import RawItem, verified
 from transcriber.domain.models import LABELS, NewItem, Segment
+from transcriber.domain.speakers import Speaker, label
 
 log = logging.getLogger(__name__)
 
@@ -39,11 +40,12 @@ def summarize(segments: Sequence[Segment], analyzer: AnalyzerPort) -> str | None
     return summary.strip() or None
 
 
-def extract(segments: Sequence[Segment], analyzer: AnalyzerPort) -> list[NewItem]:
+def extract(segments: Sequence[Segment], analyzer: AnalyzerPort, speakers: Sequence[Speaker] = ()) -> list[NewItem]:
     """Tareas, decisiones y fechas con su cita comprobada. Una respuesta ilegible del LLM no estropea el resumen."""
 
     def line_of(s: Segment) -> str:
-        return f"{LABELS[s.source]}: {s.text}" if s.source in LABELS else s.text
+        name = label(s, speakers)
+        return f"{name}: {s.text}" if name else s.text
 
     proposed: list[RawItem] = []
     for window in windows(segments, get_settings().analysis_window_chars, line_of):
@@ -51,6 +53,6 @@ def extract(segments: Sequence[Segment], analyzer: AnalyzerPort) -> list[NewItem
             proposed += analyzer.extract(window)
         except ValueError:
             log.warning("El LLM devolvió puntos ilegibles: se omite esa parte", exc_info=True)
-    items = verified(proposed, segments, names=LABELS.values())
+    items = verified(proposed, segments, names=[*LABELS.values(), *(s.label for s in speakers)])
     log.info("%s puntos encontrados, %s con cita comprobada", len(proposed), len(items))
     return items

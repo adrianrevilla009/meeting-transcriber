@@ -78,7 +78,19 @@ class SegmentOut(BaseModel):
     text: str
     avg_logprob: float | None
     low_confidence: bool
+    speaker: int | None  # `number` en /speakers; nulo si no se distinguió
     original_text: str | None  # lo que escribió Whisper, si la frase se ha corregido
+
+
+class SpeakerOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    number: int
+    name: str
+
+
+class SpeakerName(BaseModel):
+    name: str = Field(max_length=100)
 
 
 class Correction(BaseModel):

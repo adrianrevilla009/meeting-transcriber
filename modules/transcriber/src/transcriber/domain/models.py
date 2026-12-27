@@ -75,6 +75,7 @@ class Segment:
     no_speech_prob: float | None = None
     low_confidence: bool = False
     original_text: str | None = None  # solo si se ha corregido
+    speaker: int | None = None  # qué voz de la reunión la dijo, si se pudo distinguir
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,7 @@ class NewSegment:
     avg_logprob: float | None
     no_speech_prob: float | None
     low_confidence: bool
+    speaker: int | None = None
 
 
 class QuestionOrigin(enum.StrEnum):

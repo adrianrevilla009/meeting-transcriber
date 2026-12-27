@@ -1,4 +1,4 @@
-import type { MeetingItem } from "./types";
+import type { MeetingItem, Segment, Speaker } from "./types";
 
 export function fmtTs(seconds: number | null | undefined): string {
   const s = Math.max(0, Math.floor(seconds ?? 0));
@@ -63,6 +63,14 @@ export const PHASE_LABEL: Record<Phase, string> = {
 export const isBusy = (p: Phase) => p === "transcribing" || p === "analyzing";
 
 export const SPEAKER: Record<string, string> = { mic: "Yo", system: "Otros", mix: "Audio" };
+
+export const personName = (s: Speaker) => s.name || `Persona ${s.number}`;
+
+/** Quién dice la frase. Con una sola voz sin nombre se queda en «Otros», que es más claro que «Persona 1». */
+export function speakerOf(s: Pick<Segment, "source" | "speaker">, speakers: Speaker[]): string {
+  const found = speakers.find((p) => p.number === s.speaker);
+  return found && (found.name || speakers.length > 1) ? personName(found) : (SPEAKER[s.source] ?? s.source);
+}
 
 export function meetingTitle(m: Pick<MeetingItem, "id" | "title">): string {
   return m.title.trim() || `Reunión #${m.id}`;
