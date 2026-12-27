@@ -71,7 +71,7 @@ def wait_done(web: httpx.Client, meeting_id: int, timeout: float = 90.0) -> dict
 
     def check() -> dict[str, Any] | None:
         meeting: dict[str, Any] = web.get(f"/api/meetings/{meeting_id}").json()
-        return meeting if meeting["status"] == "done" and meeting["analysis_status"] != "pending" else None
+        return meeting if meeting["status"] == "done" and meeting["analysis_status"] not in ("pending", "running") else None
 
     return wait_until(check, timeout, what=f"reunión {meeting_id} procesada")
 
