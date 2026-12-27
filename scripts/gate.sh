@@ -71,6 +71,7 @@ gate_web() {
   if [ package-lock.json -nt node_modules/.package-lock.json ]; then
     npm ci --no-audit --no-fund || exit 1
   fi
+  step "tipos al día con contracts/" npm run --silent contracts:check
   step "eslint" npm run --silent lint
   step "prettier" npm run --silent format:check
   step "build (con tipos)" npm run --silent build

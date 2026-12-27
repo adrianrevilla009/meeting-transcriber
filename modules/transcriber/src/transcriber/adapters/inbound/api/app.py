@@ -19,6 +19,7 @@ from transcriber.adapters.inbound.api.schemas import (
     MeetingProgress,
     SearchHit,
     SegmentOut,
+    Source,
     SystemInfo,
 )
 from transcriber.application import meetings
@@ -29,7 +30,6 @@ from transcriber.domain.models import Chunk, Meeting, Progress, Segment
 
 log = logging.getLogger("api")
 MAX_CHUNK_BYTES = 50 * 1024 * 1024
-Source = Literal["mic", "system", "mix"]
 TRANSCRIPT: dict[int | str, dict[str, Any]] = {
     200: {
         "content": {

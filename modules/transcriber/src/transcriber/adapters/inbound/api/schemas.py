@@ -1,8 +1,11 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from transcriber.domain.models import AnalysisStatus, ChunkStatus, MeetingStatus
+
+Source = Literal["mic", "system", "mix"]
 
 
 class MeetingCreate(BaseModel):
@@ -18,10 +21,10 @@ class MeetingOut(BaseModel):
     project: str
     status: MeetingStatus
     analysis_status: AnalysisStatus
-    analysis_error: str | None = None
-    summary: str | None = None
+    analysis_error: str | None
+    summary: str | None
     created_at: datetime
-    finished_at: datetime | None = None
+    finished_at: datetime | None
 
 
 class MeetingProgress(BaseModel):
@@ -51,7 +54,7 @@ class ChunkOut(BaseModel):
     id: int
     meeting_id: int
     seq: int
-    source: str
+    source: Source
     status: ChunkStatus
 
 
@@ -59,7 +62,7 @@ class SegmentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    source: str
+    source: Source
     start: float
     end: float
     text: str

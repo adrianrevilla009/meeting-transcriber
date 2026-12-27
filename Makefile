@@ -30,7 +30,7 @@ COMPOSE  := docker compose
 SERVICES := db api worker web ollama
 endif
 
-.PHONY: help gate hooks format mutation audit start open web-dev test-api test-web test-e2e test-all coverage env check models whisper-model llm-model up down restart logs ps health \
+.PHONY: help gate hooks format mutation audit contracts start open web-dev test-api test-web test-e2e test-all coverage env check models whisper-model llm-model up down restart logs ps health \
         ollama-check agent-install record meetings transcript search test clean shield-up shield-down shield-logs assistant-up assistant-down assistant-logs test-e2e-stack
 
 help: ## Muestra esta ayuda
@@ -130,6 +130,9 @@ mutation: ## Pruebas de mutación del filtro de privacidad (~1 min)
 
 audit: ## Vulnerabilidades conocidas en las dependencias
 	@scripts/audit.sh
+
+contracts: ## Actualiza contracts/ y los tipos de la web tras cambiar una API
+	@scripts/contracts.sh
 
 format: ## Da formato a todo el código (Python y web)
 	@for m in transcriber privacy-shield realtime-assistant; do (cd modules/$$m && uv run --quiet --extra dev ruff format . && uv run --quiet --extra dev ruff check --fix .) || exit 1; done
