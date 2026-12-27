@@ -27,13 +27,14 @@ prueba error cambio versión plazo coste riesgo informe datos seguridad acuerdo 
 integración producto ventas soporte llamada documento decisión pendiente mañana jueves marzo sistema
 """.split()  # noqa: SIM905
 
-# Límites del percentil 95 en ms y tamaño máximo en KB. Con margen: un ejecutor del CI es más lento que un portátil.
+# Límites de la mediana en ms y del tamaño en KB. Se comprueba la mediana, no el percentil 95: en un ejecutor compartido
+# del CI, una sola pausa de la máquina ya dispara el percentil sin que la API haya cambiado.
 LIMITS = {
-    "Lista de reuniones": (150, 80),
-    "Vista en directo: cada actualización": (100, 30),
-    "Abrir una reunión de 2 h": (400, 600),
-    "Buscar una palabra corriente": (200, 40),
-    "Buscar una palabra que no está": (100, 1),
+    "Lista de reuniones": (60, 80),
+    "Vista en directo: cada actualización": (40, 30),
+    "Abrir una reunión de 2 h": (200, 600),
+    "Buscar una palabra corriente": (150, 40),
+    "Buscar una palabra que no está": (40, 1),
 }
 
 
@@ -104,7 +105,7 @@ def measure(name: str, call: Callable[[], int], rounds: int) -> tuple[str, float
         t = time.perf_counter()
         size = call()
         times.append((time.perf_counter() - t) * 1000)
-    return name, statistics.median(times), statistics.quantiles(times, n=20)[-1], size / 1024
+    return name, statistics.median(times), statistics.quantiles(times, n=20, method="inclusive")[-1], size / 1024
 
 
 def main() -> None:
@@ -154,8 +155,8 @@ def main() -> None:
     for name, median, p95, kb in results:
         print(f"| {name} | {median:.1f} ms | {p95:.1f} ms | {kb:.1f} KB |")
         max_ms, max_kb = LIMITS[name]
-        if p95 > max_ms or kb > max_kb:
-            slow.append(f"{name}: {p95:.0f} ms y {kb:.0f} KB (límite {max_ms} ms y {max_kb} KB)")
+        if median > max_ms or kb > max_kb:
+            slow.append(f"{name}: {median:.0f} ms y {kb:.0f} KB (límite {max_ms} ms y {max_kb} KB)")
     if slow and options.check:
         sys.exit("\nDemasiado lento o pesado:\n" + "\n".join(slow))
 

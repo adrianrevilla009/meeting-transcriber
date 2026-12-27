@@ -1,7 +1,7 @@
 # Rendimiento
 
 `make bench` llena una base PostgreSQL con un año de reuniones inventadas (240 reuniones, 217.500 frases) y mide la API
-petición a petición. El CI ejecuta lo mismo y falla si algo pasa de su límite (`LIMITS` en
+petición a petición. El CI ejecuta lo mismo y falla si la mediana o el tamaño pasan de su límite (`LIMITS` en
 [`bench/run.py`](../modules/transcriber/bench/run.py)).
 
 ## Antes y después (diciembre de 2026)
