@@ -1,18 +1,16 @@
 # syntax=docker/dockerfile:1.7
-# ---- build: dependencias (incluido spaCy y el modelo español) en un venv aislado ----
-FROM python:3.12-slim AS build
-ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
+# ---- build: dependencias exactas de uv.lock en un venv aislado ----
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS build
+COPY --from=ghcr.io/astral-sh/uv:0.11.32@sha256:df4cae8f3a96d175e2e5f992e597550000edbe78fdc2594d5cd8de1a217f504c /uv /usr/local/bin/uv
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1 UV_PYTHON_DOWNLOADS=never
 WORKDIR /srv
-RUN python -m venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
-COPY pyproject.toml ./
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --no-install-project --extra ner
 COPY src ./src
-RUN pip install "pip==26.3" \
- && pip install ".[ner]" \
- && pip install "https://github.com/explosion/spacy-models/releases/download/es_core_news_md-3.8.0/es_core_news_md-3.8.0-py3-none-any.whl"
+RUN uv sync --locked --no-editable --extra ner
 
 # ---- runtime: solo el venv y la configuración, usuario sin privilegios ----
-FROM python:3.12-slim
+FROM python:3.12-slim@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76
 LABEL org.opencontainers.image.title="privacy-shield" \
       org.opencontainers.image.description="Proxy de ofuscacion de datos personales para LLMs externos" \
       org.opencontainers.image.source="https://github.com/adrianrevilla009/meeting-transcriber"

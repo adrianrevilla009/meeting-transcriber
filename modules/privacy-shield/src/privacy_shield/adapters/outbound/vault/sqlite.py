@@ -143,4 +143,3 @@ class SqliteVault:
 
     def close(self) -> None:
         self._db.close()
-

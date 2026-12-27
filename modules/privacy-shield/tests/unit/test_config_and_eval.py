@@ -106,7 +106,19 @@ def test_corpus_covers_every_kind_and_scenario() -> None:
     assert len({s.scenario for s in samples}) >= 15
     assert all(not s.entities for s in samples if s.kind == "trap")
     types = {label.type for s in samples for label in s.entities}
-    assert types >= {"PERSONA", "ORGANIZACION", "UBICACION", "EMAIL", "TELEFONO", "DNI_NIE", "IBAN", "TARJETA", "SECRETO", "URL", "IP"}
+    assert types >= {
+        "PERSONA",
+        "ORGANIZACION",
+        "UBICACION",
+        "EMAIL",
+        "TELEFONO",
+        "DNI_NIE",
+        "IBAN",
+        "TARJETA",
+        "SECRETO",
+        "URL",
+        "IP",
+    }
     assert GLOSSARY_TERMS
 
 

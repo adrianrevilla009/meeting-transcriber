@@ -1,8 +1,12 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "privacy-shield"
 version = "0.1.0"
 description = "Proxy de ofuscación: pseudonimiza datos personales antes de enviarlos a un LLM externo y revierte la respuesta"
-requires-python = ">=3.11"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
@@ -13,8 +17,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# NER en español. El modelo se instala aparte: python -m spacy download es_core_news_md
-ner = ["spacy>=3.8,<3.9"]
+# NER en español, con su modelo (no está en PyPI: se fija por URL y uv.lock guarda su hash)
+ner = [
+    "spacy>=3.8,<3.9",
+    "es-core-news-md @ https://github.com/explosion/spacy-models/releases/download/es_core_news_md-3.8.0/es_core_news_md-3.8.0-py3-none-any.whl",
+]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
@@ -46,9 +53,18 @@ markers = [
 ]
 addopts = "-m 'not live'"
 
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py312"
 src = [".", "src"]
 
 [tool.ruff.lint]

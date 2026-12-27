@@ -222,7 +222,10 @@ class CorpusGenerator:
         return "sk-" + "".join(self._rng.choice(alphabet) for _ in range(40))
 
     def _password(self) -> str:
-        return "".join(self._rng.choice("abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789#$%") for _ in range(10)) + "7#"
+        return (
+            "".join(self._rng.choice("abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789#$%") for _ in range(10))
+            + "7#"
+        )
 
     def _ip(self) -> str:
         return ".".join(str(self._rng.randint(1, 254)) for _ in range(4))

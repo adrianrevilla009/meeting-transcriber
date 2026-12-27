@@ -76,7 +76,11 @@ def test_unconfigured_token_fails_closed(token: str) -> None:
 # ------------------------------------------------------------------ seguimiento
 def test_follow_status_and_unfollow(env: Env) -> None:
     client, *_ = env
-    assert client.get("/v1/meetings/1/status", headers=AUTH).json() == {"following": False, "questions": 0, "answers": 0}
+    assert client.get("/v1/meetings/1/status", headers=AUTH).json() == {
+        "following": False,
+        "questions": 0,
+        "answers": 0,
+    }
     assert client.post("/v1/meetings/1/follow", headers=AUTH).json() == {"meeting_id": 1, "following": True}
     assert client.post("/v1/meetings/1/follow", headers=AUTH).status_code == 200  # idempotente
     assert client.get("/v1/meetings/1/status", headers=AUTH).json()["following"] is True

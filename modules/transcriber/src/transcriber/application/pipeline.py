@@ -128,9 +128,7 @@ def _failed(session: Session, chunk_id: int, owner: str | None, exc: Exception) 
 def retry_failed_chunks(session: Session, meeting: Meeting) -> int:
     """Devuelve a la cola los trozos fallidos que conservan su audio y, si la había, reabre la transcripción."""
     chunks = session.scalars(
-        select(Chunk).where(
-            Chunk.meeting_id == meeting.id, Chunk.status == ChunkStatus.failed, Chunk.path.is_not(None)
-        )
+        select(Chunk).where(Chunk.meeting_id == meeting.id, Chunk.status == ChunkStatus.failed, Chunk.path.is_not(None))
     ).all()
     for c in chunks:
         c.status, c.attempts, c.available_at, c.error = ChunkStatus.pending, 0, None, None

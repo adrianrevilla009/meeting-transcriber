@@ -1,6 +1,7 @@
-# Solo pyproject.toml, src/ y config/ entran en la imagen; lo demás no debe viajar al contexto.
+# Solo pyproject.toml, uv.lock, src/ y config/ entran en la imagen; lo demás no debe viajar al contexto.
 *
 !pyproject.toml
+!uv.lock
 !src/
 !config/
 **/__pycache__

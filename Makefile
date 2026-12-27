@@ -30,7 +30,7 @@ COMPOSE  := docker compose
 SERVICES := db api worker web ollama
 endif
 
-.PHONY: help start open web-dev test-api test-web test-e2e test-all coverage env check models whisper-model llm-model up down restart logs ps health \
+.PHONY: help gate hooks format start open web-dev test-api test-web test-e2e test-all coverage env check models whisper-model llm-model up down restart logs ps health \
         ollama-check agent-install record meetings transcript search test clean shield-up shield-down shield-logs assistant-up assistant-down assistant-logs test-e2e-stack
 
 help: ## Muestra esta ayuda
@@ -117,6 +117,17 @@ transcript: ## Resumen+transcripcion en Markdown: make transcript ID=1
 
 search: ## Busca en transcripciones: make search Q="texto"
 	@curl -s -G $(AUTH) --data-urlencode "q=$(Q)" $(API)/search; echo
+
+# ---------- Calidad ----------
+gate: ## Todo el control de calidad, igual que el CI (requiere uv y Node 24). Solo una parte: make gate PART=web
+	@scripts/gate.sh $(PART)
+
+hooks: ## Activa el hook de git que pasa `make gate` antes de cada push
+	git config core.hooksPath .githooks
+
+format: ## Da formato a todo el código (Python y web)
+	@for m in transcriber privacy-shield realtime-assistant; do (cd modules/$$m && uv run --quiet --extra dev ruff format . && uv run --quiet --extra dev ruff check --fix .) || exit 1; done
+	@cd modules/transcriber/web && npm run --silent format
 
 # ---------- Tests ----------
 # Entorno Python aislado en modules/transcriber/.venv (requiere uv: https://docs.astral.sh/uv/)

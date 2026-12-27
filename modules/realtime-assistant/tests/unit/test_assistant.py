@@ -39,7 +39,11 @@ async def test_detects_a_question_and_answers_it() -> None:
 
 async def test_the_answer_gets_the_recent_conversation_with_speakers() -> None:
     rt, source, generator, _ = make_runtime()
-    source.add(seg(1, "Yo reviso el presupuesto.", source="mic"), seg(2, "Buenos días.", start=30.0), seg(3, QUESTION, start=34.5))
+    source.add(
+        seg(1, "Yo reviso el presupuesto.", source="mic"),
+        seg(2, "Buenos días.", start=30.0),
+        seg(3, QUESTION, start=34.5),
+    )
     await rt.assistant.step(1)
     await rt.assistant.wait_idle(1)
     [(meeting_id, question, context)] = generator.calls
@@ -220,7 +224,10 @@ async def test_background_loop_picks_up_new_questions_and_stops_on_unfollow() ->
 
     await rt.assistant.unfollow(1)
     assert rt.assistant.status(1)["following"] is False
-    assert [e.data for e in rt.store.after(1, 0) if e.type == "status"] == [{"state": "following"}, {"state": "stopped"}]
+    assert [e.data for e in rt.store.after(1, 0) if e.type == "status"] == [
+        {"state": "following"},
+        {"state": "stopped"},
+    ]
 
 
 async def test_loop_stops_when_the_meeting_disappears() -> None:

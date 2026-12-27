@@ -95,9 +95,7 @@ def test_http_errors_propagate_so_the_worker_marks_failure(ollama):
         OllamaAnalyzer().summarize("x")
 
 
-@pytest.mark.parametrize(
-    ("name", "cls"), [("ollama", OllamaAnalyzer), ("fake", FakeAnalyzer), ("none", type(None))]
-)
+@pytest.mark.parametrize(("name", "cls"), [("ollama", OllamaAnalyzer), ("fake", FakeAnalyzer), ("none", type(None))])
 def test_get_analyzer_by_config(env, set_env, name, cls):
     set_env("MT_ANALYZER", name)
     assert isinstance(get_analyzer(), cls)
