@@ -45,9 +45,7 @@ class SpacyNerDetector:
         try:
             nlp = spacy.load(model)
         except OSError as exc:
-            raise DetectorUnavailable(
-                f"Falta el modelo spaCy '{model}' (python -m spacy download {model})"
-            ) from exc
+            raise DetectorUnavailable(f"Falta el modelo spaCy '{model}' (python -m spacy download {model})") from exc
         # Solo hace falta el NER: se desactiva lo que no aporta y cuesta latencia.
         nlp.select_pipes(disable=[n for n in ("parser", "lemmatizer") if n in nlp.pipe_names])
         self._nlp: Any = nlp

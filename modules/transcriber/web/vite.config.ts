@@ -23,6 +23,11 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.test.{ts,tsx}"],
     restoreMocks: true,
-    coverage: { provider: "v8", include: ["src/**"], exclude: ["src/test/**", "src/main.tsx", "src/**/*.test.*"] },
+    coverage: {
+      provider: "v8",
+      include: ["src/**"],
+      exclude: ["src/test/**", "src/main.tsx", "src/**/*.test.*"],
+      thresholds: { lines: 85, statements: 82, functions: 82, branches: 75 },
+    },
   },
 });

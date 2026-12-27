@@ -56,6 +56,8 @@ _LOCAL = r"\w+(?:\s+(?:punto|guion bajo|barra baja|guion)\s+\w+)*"
 _DOMAIN = r"\w+(?:\s+punto\s+\w+)+"
 _SPOKEN_EMAIL = re.compile(rf"(?<!\w)(?P<local>{_LOCAL})\s+arroba\s+(?P<domain>{_DOMAIN})(?!\w)", re.IGNORECASE)
 _SPOKEN_URL = re.compile(rf"(?<!\w)(?P<url>www\s+punto\s+{_DOMAIN}|www\s+punto\s+\w+)(?!\w)", re.IGNORECASE)
+
+
 @dataclass(frozen=True)
 class _Edit:
     start: int

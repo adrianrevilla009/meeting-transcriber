@@ -37,7 +37,11 @@ def found(text: str) -> dict[EntityType, list[str]]:
         ("el IBAN es ES91 2100 0418 4502 0005 1332 gracias", EntityType.IBAN, "ES91 2100 0418 4502 0005 1332"),
         ("el IBAN ES9121000418450200051332", EntityType.IBAN, "ES9121000418450200051332"),
         ("tarjeta 4111 1111 1111 1111 caduca", EntityType.TARJETA, "4111 1111 1111 1111"),
-        ("la clave es sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD", EntityType.SECRETO, "sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD"),
+        (
+            "la clave es sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD",
+            EntityType.SECRETO,
+            "sk-abcdefghijklmnopqrstuvwxyz0123456789ABCD",
+        ),
         ("la contraseña es Tr0ub4dor&3 ok", EntityType.SECRETO, "Tr0ub4dor&3"),
     ],
 )
@@ -123,8 +127,14 @@ def test_names_do_not_swallow_the_next_sentence() -> None:
 
 def test_org_patterns() -> None:
     orgs = OrgPatternDetector()
-    text = "Trabaja en Industrias Navarro y colabora con la Fundación de la Esperanza; factura Gómez y Hermanos S.L. hoy."
-    assert [e.text for e in orgs.detect(text)] == ["Industrias Navarro", "Fundación de la Esperanza", "Gómez y Hermanos S.L."]
+    text = (
+        "Trabaja en Industrias Navarro y colabora con la Fundación de la Esperanza; factura Gómez y Hermanos S.L. hoy."
+    )
+    assert [e.text for e in orgs.detect(text)] == [
+        "Industrias Navarro",
+        "Fundación de la Esperanza",
+        "Gómez y Hermanos S.L.",
+    ]
     assert all(e.type == EntityType.ORGANIZACION for e in orgs.detect(text))
     assert orgs.detect("Buscamos soluciones técnicas y un grupo de trabajo") == []
 

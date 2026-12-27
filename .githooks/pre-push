@@ -1,0 +1,3 @@
+#!/bin/sh
+# Lo mismo que comprueba el CI, antes de subir. Se activa con `make hooks`.
+exec scripts/gate.sh

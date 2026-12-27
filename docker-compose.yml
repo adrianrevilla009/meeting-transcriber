@@ -14,7 +14,7 @@ x-app: &app
 
 services:
   db:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     environment: { POSTGRES_USER: mt, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}", POSTGRES_DB: mt }
     volumes: [pgdata:/var/lib/postgresql/data]
     networks: [backend]
@@ -43,7 +43,7 @@ services:
     restart: unless-stopped
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.26
     volumes: [ollama:/root/.ollama]
     networks: [backend]
     restart: unless-stopped
@@ -99,7 +99,7 @@ services:
     command: ["python", "-m", "transcriber.bootstrap.download_models"]
     networks: [edge]
   ollama-pull:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.26
     profiles: [setup]
     entrypoint: ["sh", "-c", "ollama serve & sleep 5 && ollama pull ${MT_OLLAMA_MODEL:-qwen2.5:7b}"]
     volumes: [ollama:/root/.ollama]

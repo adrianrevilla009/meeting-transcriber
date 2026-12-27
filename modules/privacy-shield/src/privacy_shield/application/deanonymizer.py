@@ -16,9 +16,9 @@ TOKEN_PATTERN = re.compile(f"{_BRACKETED}|{_BARE}", re.IGNORECASE)
 
 MAX_TOKEN_LEN = 40  # un token de verdad nunca es más largo; si no cierra antes, se vuelca tal cual
 
-_BARE_PREFIXES = {
-    (t.value + "_")[:i].lower() for t in EntityType for i in range(1, len(t.value) + 2)
-} | {(t.value.replace("ION", "IÓN") + "_")[:i].lower() for t in EntityType for i in range(1, len(t.value) + 2)}
+_BARE_PREFIXES = {(t.value + "_")[:i].lower() for t in EntityType for i in range(1, len(t.value) + 2)} | {
+    (t.value.replace("ION", "IÓN") + "_")[:i].lower() for t in EntityType for i in range(1, len(t.value) + 2)
+}
 _BARE_PARTIAL = re.compile(rf"(?:{_TYPE_ALT})_\d*", re.IGNORECASE)
 
 

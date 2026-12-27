@@ -205,9 +205,7 @@ class MeetingAssistant:
         except ClassifierUnavailable:
             return Verdict(True)  # sin LLM local, se confía en las reglas
 
-    def _new_question(
-        self, session: _Session, text: str, ts: float, origin: QuestionOrigin, score: float
-    ) -> Question:
+    def _new_question(self, session: _Session, text: str, ts: float, origin: QuestionOrigin, score: float) -> Question:
         session.counter += 1
         question = Question(f"q{session.counter}", session.meeting_id, text, ts, origin, score)
         session.questions[question.id] = question

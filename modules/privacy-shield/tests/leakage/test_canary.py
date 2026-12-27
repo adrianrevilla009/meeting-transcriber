@@ -45,7 +45,9 @@ def shield(captured: list[str]) -> tuple[Runtime, TestClient]:
         if b'"stream": true' in request.content or b'"stream":true' in request.content:
             body = 'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'
             return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
-        return httpx.Response(200, json={"model": "gpt-x", "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]})
+        return httpx.Response(
+            200, json={"model": "gpt-x", "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}]}
+        )
 
     client = httpx.AsyncClient(transport=AllowlistTransport(["api.openai.com"], httpx.MockTransport(handler)))
     adapter = OpenAIAdapter("sk-test", client=client)
@@ -74,7 +76,9 @@ def test_no_canary_leaves_in_a_normal_request(transcript: str) -> None:
 def test_no_canary_leaves_when_streaming(transcript: str) -> None:
     captured: list[str] = []
     _, client = shield(captured)
-    r = client.post("/v1/chat", json={"messages": [{"role": "user", "content": transcript}], "stream": True}, headers=AUTH)
+    r = client.post(
+        "/v1/chat", json={"messages": [{"role": "user", "content": transcript}], "stream": True}, headers=AUTH
+    )
     assert r.status_code == 200
     assert len(captured) == 1
     assert_clean(captured)
@@ -104,7 +108,9 @@ def test_canaries_in_system_assistant_and_name_fields_are_covered() -> None:
 def test_one_session_shares_tokens_across_calls_without_leaking() -> None:
     captured: list[str] = []
     _, client = shield(captured)
-    first = client.post("/v1/chat", json={"messages": [{"role": "user", "content": TRANSCRIPTS[0]}]}, headers=AUTH).json()
+    first = client.post(
+        "/v1/chat", json={"messages": [{"role": "user", "content": TRANSCRIPTS[0]}]}, headers=AUTH
+    ).json()
     for transcript in TRANSCRIPTS[1:]:
         body = {"session_id": first["session_id"], "messages": [{"role": "user", "content": transcript}]}
         assert client.post("/v1/chat", json=body, headers=AUTH).status_code == 200
@@ -124,7 +130,9 @@ def test_fail_closed_when_the_detector_breaks() -> None:
         return httpx.Response(200, json={})
 
     client_http = httpx.AsyncClient(transport=AllowlistTransport(["api.openai.com"], httpx.MockTransport(handler)))
-    rt, _, _ = make_runtime(adapters=[OpenAIAdapter("sk-test", client=client_http)], detector=Boom(), default_provider="openai")
+    rt, _, _ = make_runtime(
+        adapters=[OpenAIAdapter("sk-test", client=client_http)], detector=Boom(), default_provider="openai"
+    )
     client = TestClient(create_app(rt, api_token="tok"))
     r = client.post("/v1/chat", json={"messages": [{"role": "user", "content": TRANSCRIPTS[0]}]}, headers=AUTH)
     assert r.status_code == 503

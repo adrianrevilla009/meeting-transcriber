@@ -45,7 +45,9 @@ class FakeClock:
 
 def make_detector() -> DetectorPort:
     """Regex + glosario + lista de nombres (sin spaCy), con normalizador de ASR."""
-    return NormalizingDetector(CompositeDetector([RegexDetector(), GlossaryDetector(GLOSSARY), NameListDetector(), OrgPatternDetector()]))
+    return NormalizingDetector(
+        CompositeDetector([RegexDetector(), GlossaryDetector(GLOSSARY), NameListDetector(), OrgPatternDetector()])
+    )
 
 
 def make_runtime(

@@ -1,8 +1,12 @@
+[build-system]
+requires = ["setuptools>=80"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "realtime-assistant"
 version = "0.1.0"
 description = "Asistente en vivo: sigue una reunión, detecta preguntas y sugiere respuestas a través de privacy-shield"
-requires-python = ">=3.11"
+requires-python = ">=3.12,<3.13"
 dependencies = [
     "fastapi>=0.115",
     "uvicorn[standard]>=0.30",
@@ -32,9 +36,18 @@ include = ["realtime_assistant*"]
 testpaths = ["tests"]
 asyncio_mode = "auto"
 
+[tool.coverage.run]
+source = ["src"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
+skip_covered = true
+
 [tool.ruff]
 line-length = 120
-target-version = "py311"
+target-version = "py312"
 src = [".", "src"]
 
 [tool.ruff.lint]
