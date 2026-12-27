@@ -1,8 +1,10 @@
+import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AudioLines, Cpu, LayoutDashboard, LogOut, Mic, Search, Sparkles } from "lucide-react";
+import { AudioLines, Cpu, LayoutDashboard, LogOut, Mic, Moon, Search, Sparkles, Sun, SunMoon } from "lucide-react";
 import { api } from "../api";
 import { fmtTs } from "../format";
+import { theme } from "../theme";
 import { Spinner } from "./ui";
 import { useElapsed, useRecorder } from "../recorder/RecorderContext";
 
@@ -17,6 +19,30 @@ export function Logo() {
         <div className="logo-sub">local · privado</div>
       </div>
     </div>
+  );
+}
+
+const THEMES = {
+  auto: { icon: SunMoon, label: "Tema automático", next: "light" },
+  light: { icon: Sun, label: "Tema claro", next: "dark" },
+  dark: { icon: Moon, label: "Tema oscuro", next: "auto" },
+} as const;
+
+function ThemeButton() {
+  const [current, setCurrent] = useState(theme.get);
+  const { icon: Icon, label, next } = THEMES[current];
+  return (
+    <button
+      className="nav-item"
+      title={`${label}. Pulsa para cambiar`}
+      onClick={() => {
+        theme.set(next);
+        setCurrent(next);
+      }}
+    >
+      <Icon size={18} />
+      <span>{label}</span>
+    </button>
   );
 }
 
@@ -94,11 +120,11 @@ export function Layout({ onLogout }: { onLogout: () => void }) {
   ];
   return (
     <div className="shell">
-      <aside className="sidebar">
+      <header className="sidebar">
         <Logo />
         <LiveBadge />
         <PendingUploads />
-        <nav className="nav">
+        <nav className="nav" aria-label="Principal">
           {nav.map(({ to, icon: Icon, label, end }) => (
             <NavLink key={to} to={to} end={end} className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}>
               <Icon size={18} />
@@ -108,12 +134,13 @@ export function Layout({ onLogout }: { onLogout: () => void }) {
         </nav>
         <div className="sidebar-foot">
           <SystemCard />
-          <button className="nav-item" onClick={onLogout}>
+          <ThemeButton />
+          <button className="nav-item" onClick={onLogout} title="Salir">
             <LogOut size={18} />
             <span>Salir</span>
           </button>
         </div>
-      </aside>
+      </header>
       <main className="main">
         <Outlet />
       </main>

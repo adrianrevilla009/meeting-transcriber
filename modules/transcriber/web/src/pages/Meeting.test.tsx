@@ -30,12 +30,12 @@ function setup(m: Partial<MeetingT> = {}, extra: Record<string, unknown> = {}) {
 const open = (route = "/meetings/1") => renderApp(<Meeting />, { route, path: "/meetings/:id" });
 
 describe("Meeting page", () => {
-  it("shows header, finished stepper and the AI summary rendered as paragraphs and lists", async () => {
+  it("shows the header and the AI summary rendered as paragraphs and lists", async () => {
     setup();
     open();
     expect(await screen.findByRole("heading", { name: "Kickoff" })).toBeInTheDocument();
     expect(screen.getByText("42 min", { exact: false })).toBeInTheDocument();
-    expect(document.querySelectorAll(".step-done")).toHaveLength(4);
+    expect(document.querySelector(".stepper")).toBeNull(); // ya terminó: el progreso no hace falta
 
     const first = await screen.findByText("Se acordó que el cliente podrá pagar con Bizum.");
     const summary = first.closest(".summary") as HTMLElement;
@@ -45,7 +45,7 @@ describe("Meeting page", () => {
       "Confirmar pagos en dólares",
       "Fecha de entrega: 15 de diciembre",
     ]);
-    expect(screen.getByRole("button", { name: /Resumen/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Resumen/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("opens the transcript directly from a ?seg= link", async () => {
@@ -57,7 +57,7 @@ describe("Meeting page", () => {
   it("renders the transcript as a chat with speakers, timestamps and doubtful flags", async () => {
     setup();
     open();
-    await userEvent.click(await screen.findByRole("button", { name: /Transcripción/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Transcripción/ }));
     const rows = document.querySelectorAll(".bubble-row");
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveClass("from-system", "first");
@@ -71,7 +71,7 @@ describe("Meeting page", () => {
   it("filters the transcript by text and by doubtful sentences", async () => {
     setup();
     open();
-    await userEvent.click(await screen.findByRole("button", { name: /Transcripción/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Transcripción/ }));
     await userEvent.type(screen.getByPlaceholderText("Buscar en esta reunión"), "bizum");
     expect(document.querySelectorAll(".bubble-row")).toHaveLength(1);
     expect(document.querySelector("mark")).toHaveTextContent("Bizum");
@@ -89,8 +89,37 @@ describe("Meeting page", () => {
     open();
     expect(await screen.findByText("1/4 · 2 frases")).toBeInTheDocument();
     expect(document.querySelector(".step-active")).toHaveTextContent("Transcripción");
+    await userEvent.click(screen.getByRole("tab", { name: /Resumen/ }));
     expect(screen.getByText(/El resumen se genera al terminar/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Reanalizar/ })).toBeDisabled();
+  });
+
+  it("shows what is being said and the assistant side by side during the meeting", async () => {
+    setup(
+      { status: "recording", analysis_status: "pending", finished_at: null },
+      {
+        "GET /assistant/v1/meetings/1/status": { following: true, items: 0 },
+        "GET /assistant/v1/meetings/1/events": new Response("", { headers: { "content-type": "text/event-stream" } }),
+      },
+    );
+    open();
+    expect(await screen.findByRole("tab", { name: /En directo/ })).toHaveAttribute("aria-selected", "true");
+    const live = screen.getByRole("region", { name: "Transcripción en directo" });
+    expect(await within(live).findByText("Queremos pagar con Bizum.")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Asistente" })).toBeInTheDocument();
+  });
+
+  it("moves between tabs with the arrow keys", async () => {
+    setup();
+    open();
+    (await screen.findByRole("tab", { name: /Resumen/ })).focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: /Transcripción/ })).toHaveFocus();
+    expect(document.querySelectorAll(".bubble-row")).toHaveLength(3);
+    await userEvent.keyboard("{End}");
+    expect(screen.getByRole("tab", { name: /Asistente/ })).toHaveFocus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByRole("tab", { name: /Resumen/ })).toHaveFocus();
   });
 
   it("failed analysis shows the error and retries", async () => {
@@ -177,7 +206,7 @@ describe("Meeting page", () => {
   it("has an Assistant tab that degrades gracefully when the service is down", async () => {
     setup();
     open();
-    await userEvent.click(await screen.findByRole("button", { name: /Asistente/ }));
+    await userEvent.click(await screen.findByRole("tab", { name: /Asistente/ }));
     expect(await screen.findByText("Asistente no disponible")).toBeInTheDocument();
     // El resto de la página sigue entera.
     expect(screen.getByRole("heading", { name: "Kickoff" })).toBeInTheDocument();

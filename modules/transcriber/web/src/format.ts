@@ -20,6 +20,11 @@ export function fmtDate(iso: string): string {
   return dateFmt.format(new Date(iso));
 }
 
+const monthFmt = new Intl.DateTimeFormat("es-ES", { month: "long", year: "numeric" });
+export const fmtMonth = (iso: string) => monthFmt.format(new Date(iso));
+
+export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
 export function fmtRelative(iso: string): string {
   const diff = (new Date(iso).getTime() - Date.now()) / 1000;
   const abs = Math.abs(diff);

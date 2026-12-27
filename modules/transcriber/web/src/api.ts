@@ -88,5 +88,9 @@ export const api = {
   segmentsAfter: (id: number, after: number) =>
     request<Segment[]>(`/meetings/${id}/segments?after_id=${after}&limit=1000`),
   markdown: (id: number) => request<string>(`/meetings/${id}/transcript?format=md`),
-  search: (q: string) => request<SearchHit[]>(`/search?q=${encodeURIComponent(q)}&limit=100`),
+  search: (q: string, where: { project?: string; since?: string; until?: string } = {}, limit = 100) => {
+    const query = new URLSearchParams({ q, limit: String(limit) });
+    for (const [key, value] of Object.entries(where)) if (value) query.set(key, value);
+    return request<SearchHit[]>(`/search?${query}`);
+  },
 };

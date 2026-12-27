@@ -1,20 +1,7 @@
 import { useEffect, useRef } from "react";
 
-const PALETTES = {
-  violet: ["#a78bfa", "#f472b6"],
-  cyan: ["#22d3ee", "#818cf8"],
-} as const;
-
-/** Barras espejadas que reaccionan al nivel de la fuente en tiempo real. */
-export function Waveform({
-  analyser,
-  palette = "violet",
-  bars = 56,
-}: {
-  analyser?: AnalyserNode;
-  palette?: keyof typeof PALETTES;
-  bars?: number;
-}) {
+/** Barras que siguen el nivel de la fuente. Toman el color del texto que las rodea. */
+export function Waveform({ analyser, bars = 56 }: { analyser?: AnalyserNode; bars?: number }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -52,10 +39,7 @@ export function Waveform({
         levels[i] = levels[i] * 0.7 + rms * 0.3;
       }
 
-      const grad = g.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, PALETTES[palette][0]);
-      grad.addColorStop(1, PALETTES[palette][1]);
-      g.fillStyle = grad;
+      g.fillStyle = getComputedStyle(el).color;
       const gap = 3;
       const bw = Math.max(2, (w - gap * (bars - 1)) / bars);
       for (let i = 0; i < bars; i++) {
@@ -71,7 +55,7 @@ export function Waveform({
     };
     draw();
     return () => cancelAnimationFrame(raf);
-  }, [analyser, palette, bars]);
+  }, [analyser, bars]);
 
-  return <canvas ref={canvas} className="waveform" />;
+  return <canvas ref={canvas} className="waveform" role="img" aria-label="Nivel del sonido" />;
 }

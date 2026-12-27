@@ -18,7 +18,7 @@ function Card({ qa, onAnswer }: { qa: QA; onAnswer: (id: string) => void }) {
       </div>
       {qa.status === "unanswered" &&
         (qa.origin === "detected" ? (
-          <button className="btn btn-sm btn-ghost" onClick={() => onAnswer(qa.id)}>
+          <button className="btn btn-sm" onClick={() => onAnswer(qa.id)}>
             <Sparkles size={14} /> Responder
           </button>
         ) : (
@@ -35,7 +35,7 @@ function Card({ qa, onAnswer }: { qa: QA; onAnswer: (id: string) => void }) {
         <div className="alert alert-error">
           <AlertTriangle size={16} />
           <span className="grow">{qa.error}</span>
-          <button className="btn btn-sm btn-ghost" onClick={() => onAnswer(qa.id)}>
+          <button className="btn btn-sm" onClick={() => onAnswer(qa.id)}>
             Reintentar
           </button>
         </div>
@@ -133,11 +133,11 @@ export function AssistantPanel({ meetingId }: { meetingId: number }) {
   return (
     <div className="assistant">
       <div className="assistant-head">
-        <div>
-          <strong>Asistente en vivo</strong>
+        <div className="grow">
+          <h2>Asistente en vivo</h2>
           <div className="muted small">Detecta las preguntas que te hacen y te sugiere qué responder.</div>
         </div>
-        <button className={`btn ${following ? "btn-ghost" : "btn-primary"}`} onClick={toggle} disabled={busy}>
+        <button className={`btn ${following ? "" : "btn-primary"}`} onClick={toggle} disabled={busy}>
           {following ? "Desactivar asistente" : "Activar asistente"}
         </button>
       </div>
@@ -169,6 +169,7 @@ export function AssistantPanel({ meetingId }: { meetingId: number }) {
 
       <form className="assistant-ask" onSubmit={ask}>
         <input
+          className="input"
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Pregunta algo al asistente"

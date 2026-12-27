@@ -34,8 +34,10 @@ describe("api client", () => {
 
   it("encodes query parameters", async () => {
     const calls = mockApi({ "GET /search": [] });
-    await api.search("pago & cobro");
-    expect(calls.map((c) => c.path)).toEqual(["/search?q=pago%20%26%20cobro&limit=100"]);
+    await api.search("pago & cobro", { project: "", since: undefined });
+    expect(calls.map((c) => c.path)).toEqual(["/search?q=pago+%26+cobro&limit=100"]);
+    await api.search("pago", { project: "web" }, 5);
+    expect(calls[1].path).toBe("/search?q=pago&limit=5&project=web");
   });
 
   it("401 broadcasts mt:unauthorized", async () => {

@@ -28,7 +28,7 @@ async function startRecording(page: Page, title: string) {
   await page.getByPlaceholder("pagos").fill(PROJECT);
   await page.getByRole("button", { name: /Audio del ordenador/ }).click(); // solo micro en headless
   await page.getByRole("button", { name: "Empezar a grabar" }).click();
-  await expect(page.getByText("En directo")).toBeVisible();
+  await expect(page.locator(".pill-recording")).toBeVisible();
 }
 
 async function meetingByTitle(request: APIRequestContext, title: string) {
@@ -77,7 +77,7 @@ test("recording in the browser goes through the whole stack and produces a summa
   await page.getByPlaceholder("pagos").fill(PROJECT);
   await page.getByRole("button", { name: /Audio del ordenador/ }).click(); // solo micro en headless
   await page.getByRole("button", { name: "Empezar a grabar" }).click();
-  await expect(page.getByText("En directo")).toBeVisible();
+  await expect(page.locator(".pill-recording")).toBeVisible();
   await page.waitForTimeout(16_000); // el micrófono falso reproduce ~15 s de voz
   await page.getByRole("button", { name: "Terminar reunión" }).click();
 
@@ -86,7 +86,7 @@ test("recording in the browser goes through the whole stack and produces a summa
   await expect(page.locator(".pill-ready")).toBeVisible({ timeout: 90_000 });
   await expect(page.locator(".summary")).toContainText("RESUMEN-STUB"); // lo generó el LLM de pruebas
 
-  await page.getByRole("button", { name: /Transcripción/ }).click();
+  await page.getByRole("tab", { name: /Transcripción/ }).click();
   await expect(page.locator(".from-mic").first()).toBeVisible(); // la voz grabada aparece como "Yo"
 });
 
@@ -135,7 +135,7 @@ test("the assistant tab answers a manual question through nginx and the privacy 
 
   await loggedIn(page);
   await page.goto(`/meetings/${id}`);
-  await page.getByRole("button", { name: /Asistente/ }).click();
+  await page.getByRole("tab", { name: /Asistente/ }).click();
   await expect(page.getByText("Asistente en vivo")).toBeVisible();
 
   await page.getByLabel("Pregunta para el asistente").fill("¿Qué le digo a Luis Pérez (luis@empresa.es)?");
@@ -156,7 +156,7 @@ test("a question that arrives in the transcript shows up with its answer while t
 
   await loggedIn(page);
   await page.goto(`/meetings/${id}`);
-  await page.getByRole("button", { name: /Asistente/ }).click();
+  await page.getByRole("tab", { name: /Asistente/ }).click();
   await page.getByRole("button", { name: "Activar asistente" }).click();
   await expect(page.getByRole("button", { name: "Desactivar asistente" })).toBeVisible();
 

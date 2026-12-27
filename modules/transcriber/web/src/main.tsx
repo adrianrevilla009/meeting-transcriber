@@ -5,8 +5,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/space-grotesk";
 import "@fontsource/jetbrains-mono/400.css";
-import "./styles.css";
+import "./styles/index.css";
 import { auth } from "./api";
+import { theme } from "./theme";
 import { Layout } from "./components/Layout";
 import { ToastProvider } from "./components/Toasts";
 import { RecorderProvider } from "./recorder/RecorderContext";
@@ -68,12 +69,12 @@ function App() {
   );
 }
 
+theme.apply();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <BrowserRouter>
-          <div className="aurora" aria-hidden />
           <App />
         </BrowserRouter>
       </ToastProvider>
