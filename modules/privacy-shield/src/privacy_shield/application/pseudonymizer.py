@@ -4,6 +4,7 @@ import re
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from privacy_shield.application.matching import TextIndex
 from privacy_shield.application.ports import VaultPort
 from privacy_shield.application.textnorm import fold, normalize_value
 from privacy_shield.domain.entities import DetectedEntity, EntityType
@@ -97,13 +98,13 @@ class Pseudonymizer:
         Se aplica a cada texto tras anonimizarlo y de nuevo al final sobre TODOS los mensajes de una petición:
         un valor descubierto en un mensaje posterior puede aparecer sin detectar en uno anterior.
         """
-        pairs: list[tuple[str, str]] = []
+        pairs: list[tuple[str, str]] = []  # (valor plegado, token)
         for t, value in self._vault.known_values(session):
             if self._policy.strategy_for(t) != Strategy.PSEUDONYMIZE or len(value.strip()) < 3:
                 continue
             token = self._vault.find_token(session, t, value)
             if token:
-                pairs.append((value, token))
+                pairs.append((" ".join(fold(value).split()), token))
         if not pairs:
             return text
         pairs.sort(key=lambda p: len(p[0]), reverse=True)  # primero los valores más largos
@@ -120,17 +121,16 @@ class Pseudonymizer:
 def _sweep_segment(segment: str, pairs: list[tuple[str, str]]) -> str:
     if not segment.strip():
         return segment
-    folded = fold(segment)
+    index = TextIndex(fold(segment))
     spans: list[tuple[int, int, str]] = []
     taken = [False] * len(segment)
-    for value, token in pairs:
-        needle = fold(value)
-        for m in re.finditer(rf"(?<!\w){re.escape(needle)}(?!\w)", folded):
-            if any(taken[m.start() : m.end()]):
+    for needle, token in pairs:
+        # Misma búsqueda (y misma clave) que el leak guard: lo que él bloquearía se sustituye aquí.
+        for start, end in index.find(needle):
+            if any(taken[start:end]):
                 continue
-            for i in range(m.start(), m.end()):
-                taken[i] = True
-            spans.append((m.start(), m.end(), token))
+            taken[start:end] = [True] * (end - start)
+            spans.append((start, end, token))
     for start, end, token in sorted(spans, reverse=True):
         segment = segment[:start] + token + segment[end:]
     return segment

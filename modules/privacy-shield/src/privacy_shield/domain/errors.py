@@ -27,6 +27,10 @@ class SessionNotFound(PrivacyShieldError):
     pass
 
 
+class TemplateNotFound(PrivacyShieldError):
+    """No hay ninguna plantilla de instrucciones con ese nombre."""
+
+
 class ProviderNotFound(PrivacyShieldError):
     pass
 

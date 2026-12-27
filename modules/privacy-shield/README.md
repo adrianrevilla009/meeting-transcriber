@@ -50,13 +50,14 @@ Todo requiere `Authorization: Bearer <ANON_API_TOKEN>` salvo `/health`. Sin toke
 | `POST /v1/anonymize` | `{session_id?, text}` → `{session_id, text, entities:[{type,token,strategy}]}` (sin valores reales) |
 | `POST /v1/deanonymize` | `{session_id, text}` → `{text}` |
 | `POST /v1/chat` | Caso principal. `{session_id?, provider?, model?, messages[], stream?, temperature?, max_tokens?}`. Con `stream: true`, SSE (`data: {"content", "finish_reason"}` y `data: [DONE]`) |
+| `POST /v1/chat` con plantilla | Un mensaje `{"role": "system", "template": "live-assistant"}` usa el texto de `config/prompts/live-assistant.txt`. Es fijo y público, así que no se filtra; quien llama solo da el nombre y no puede colar datos en él |
 | `GET /v1/providers` | Proveedores registrados, si están configurados y si salen de la máquina |
 | `DELETE /v1/sessions/{id}` | Borra el vault de la sesión |
 | `GET /v1/sessions/{id}/mapping` | Desactivado (`ANON_DEBUG_MAPPING=false`); solo depuración local |
 | `GET /health` | Estado |
 
 Errores (sin texto del usuario): `422 leak_detected` / `policy_blocked`, `503 detector_unavailable` /
-`provider_not_configured`, `403 provider_not_allowed`, `404 session_not_found` / `provider_not_found`, `502 provider_error`.
+`provider_not_configured`, `403 provider_not_allowed`, `404 session_not_found` / `provider_not_found` / `template_not_found`, `502 provider_error`.
 Sin `session_id` se crea uno y se devuelve; reutilízalo durante toda una conversación o reunión.
 
 ## Política y glosario

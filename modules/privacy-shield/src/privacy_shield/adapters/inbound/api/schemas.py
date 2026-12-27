@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 MAX_TEXT = 200_000
 
@@ -33,8 +33,18 @@ class DeanonymizeOut(BaseModel):
 
 class MessageIn(BaseModel):
     role: Literal["system", "user", "assistant"]
-    content: str = Field(max_length=MAX_TEXT)
+    content: str = Field(default="", max_length=MAX_TEXT)
     name: str | None = None
+    template: str | None = Field(default=None, max_length=100)  # nombre de una plantilla propia, en lugar de `content`
+
+    @model_validator(mode="after")
+    def _content_or_template(self) -> "MessageIn":
+        if self.template is None:
+            if "content" not in self.model_fields_set:
+                raise ValueError("falta content")
+        elif self.role != "system" or self.content or self.name:
+            raise ValueError("una plantilla solo vale como mensaje system, sin content ni name")
+        return self
 
 
 class ChatIn(BaseModel):

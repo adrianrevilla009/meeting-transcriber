@@ -1,4 +1,4 @@
-"""Carga de política y glosario desde YAML (config/policy.yaml, config/glossary.yaml)."""
+"""Carga de política y glosario (YAML) y de plantillas de instrucciones (config/prompts/*.txt)."""
 
 from pathlib import Path
 from typing import Any
@@ -49,3 +49,10 @@ def load_glossary(path: Path | None) -> list[GlossaryTerm]:
         else:
             raise ValueError(f"{path}: término de glosario no válido: {item!r}")
     return terms
+
+
+def load_prompts(directory: Path | None) -> dict[str, str]:
+    """Plantillas por nombre de fichero (sin extensión). Sin carpeta no hay ninguna."""
+    if directory is None or not directory.is_dir():
+        return {}
+    return {path.stem: path.read_text(encoding="utf-8").strip() for path in sorted(directory.glob("*.txt"))}

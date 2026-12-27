@@ -7,6 +7,7 @@ class ChatMessage:
     role: str  # system | user | assistant
     content: str
     name: str | None = None
+    trusted: bool = False  # plantilla propia de privacy-shield: texto fijo y público, no se filtra
 
 
 @dataclass(frozen=True)

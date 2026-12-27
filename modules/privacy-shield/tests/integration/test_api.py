@@ -1,6 +1,7 @@
 """API + FakeLLM: el caso de uso principal de extremo a extremo, errores, auth, streaming y auditoría."""
 
 import json
+import re
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -13,9 +14,11 @@ from privacy_shield.adapters.outbound.audit.jsonl import JsonlAuditAdapter
 from privacy_shield.adapters.outbound.llm.fake_adapter import FakeLLMAdapter
 from privacy_shield.application.ports import DetectorPort
 from privacy_shield.application.runtime import Runtime
+from privacy_shield.bootstrap import build_detector
+from privacy_shield.config import Settings
 from privacy_shield.domain.audit import AuditEvent
-from privacy_shield.domain.entities import DetectedEntity
-from privacy_shield.domain.errors import ProviderError
+from privacy_shield.domain.entities import DetectedEntity, EntityType
+from privacy_shield.domain.errors import DetectorUnavailable, ProviderError
 from privacy_shield.domain.policy import Policy
 from tests.helpers import make_runtime
 
@@ -60,7 +63,10 @@ def test_endpoints_require_the_token(method: str, path: str) -> None:
 @pytest.mark.parametrize("token", ["", "change-me"])
 def test_unconfigured_token_fails_closed(token: str) -> None:
     rt, _, _ = make_runtime()
-    assert client_for(rt, bearer=token).get("/v1/providers", headers={"Authorization": f"Bearer {token}"}).status_code == 503
+    assert (
+        client_for(rt, bearer=token).get("/v1/providers", headers={"Authorization": f"Bearer {token}"}).status_code
+        == 503
+    )
 
 
 # ------------------------------------------------------------------ anonymize / deanonymize
@@ -74,7 +80,9 @@ def test_anonymize_then_deanonymize_round_trip() -> None:
         ("EMAIL", "[EMAIL_1]", "pseudonymize"),
     ]
     assert "Marta" not in json.dumps(out) and "marta@example.org" not in json.dumps(out)  # sin valores reales
-    back = c.post("/v1/deanonymize", json={"session_id": out["session_id"], "text": "Para " + out["text"]}, headers=AUTH)
+    back = c.post(
+        "/v1/deanonymize", json={"session_id": out["session_id"], "text": "Para " + out["text"]}, headers=AUTH
+    )
     assert back.json() == {"text": "Para " + TEXT}
 
 
@@ -83,7 +91,9 @@ def test_same_session_keeps_the_same_tokens() -> None:
     c = client_for(rt)
     first = c.post("/v1/anonymize", json={"text": "Escribe a ana@example.org"}, headers=AUTH).json()
     second = c.post(
-        "/v1/anonymize", json={"session_id": first["session_id"], "text": "Otra vez ana@example.org y luis@example.org"}, headers=AUTH
+        "/v1/anonymize",
+        json={"session_id": first["session_id"], "text": "Otra vez ana@example.org y luis@example.org"},
+        headers=AUTH,
     ).json()
     assert second["text"] == "Otra vez [EMAIL_1] y [EMAIL_2]"
 
@@ -276,7 +286,9 @@ def test_local_only_policy_rejects_cloud_providers() -> None:
 
 
 def test_providers_listing_never_shows_keys() -> None:
-    rt, _, _ = make_runtime(adapters=[FakeLLMAdapter(), FakeLLMAdapter(name="local", leaves_machine=False, configured=False)])
+    rt, _, _ = make_runtime(
+        adapters=[FakeLLMAdapter(), FakeLLMAdapter(name="local", leaves_machine=False, configured=False)]
+    )
     listing = client_for(rt).get("/v1/providers", headers=AUTH).json()
     assert listing == [
         {"name": "fake", "configured": True, "leaves_machine": True},
@@ -308,3 +320,70 @@ def test_jsonl_audit_adapter_writes_one_line_per_event(tmp_path: Path) -> None:
     JsonlAuditAdapter(path).record(AuditEvent(datetime(2026, 1, 1, tzinfo=UTC), "chat", "abc123abc123"))
     lines = path.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1 and json.loads(lines[0])["operation"] == "chat"
+
+
+# ------------------------------------------------------------------ plantillas de instrucciones
+QUESTIONS = [
+    "¿Puedes enviar el contrato a Marta García (marta@empresa.es) esta semana?",
+    "¿Cuándo podemos tener el informe final?",
+    "¿Quién puede responder al cliente? Responde Marina o su marido.",
+]
+
+
+def _with_template(text: str, name: str = "live-assistant") -> dict[str, object]:
+    return {"messages": [{"role": "system", "template": name}, {"role": "user", "content": text}]}
+
+
+class _TakesWordsForNames:
+    """Detector que confunde «Responde» con una persona, como hace spaCy."""
+
+    def detect(self, text: str, *, language: str = "es") -> list[DetectedEntity]:
+        return [
+            DetectedEntity(EntityType.PERSONA, m.start(), m.end(), m.group(0), 0.8, "ner")
+            for m in re.finditer("Responde", text)
+        ]
+
+
+def test_a_template_travels_untouched_even_if_a_name_looks_like_its_words() -> None:
+    adapter = FakeLLMAdapter()
+    rt, _, _ = make_runtime(adapters=[adapter], detector=_TakesWordsForNames())
+    r = client_for(rt).post("/v1/chat", json=_with_template(QUESTIONS[2]), headers=AUTH)
+    assert r.status_code == 200, r.text
+    system, user = adapter.calls[0].messages
+    assert system.content == rt.prompts["live-assistant"] and "Responde en español" in system.content
+    assert user.content == "¿Quién puede [PERSONA_1] al cliente? [PERSONA_1] Marina o su marido."
+
+
+@pytest.mark.ner
+@pytest.mark.parametrize("question", QUESTIONS)
+def test_the_live_assistant_is_answered_with_the_real_ner(question: str) -> None:
+    pytest.importorskip("spacy")
+    adapter = FakeLLMAdapter()
+    try:
+        detector = build_detector(Settings(), [])
+    except DetectorUnavailable as exc:
+        pytest.skip(str(exc))
+    rt, _, _ = make_runtime(adapters=[adapter], detector=detector)
+    r = client_for(rt).post("/v1/chat", json=_with_template(question), headers=AUTH)
+    assert r.status_code == 200, r.text
+    assert "Marta" not in adapter.calls[0].messages[1].content
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"role": "user", "template": "live-assistant"},
+        {"role": "system", "template": "live-assistant", "content": "Marta García"},
+        {"role": "system", "template": "live-assistant", "name": "Marta"},
+        {"role": "system"},
+    ],
+)
+def test_a_template_cannot_carry_text_of_the_caller(message: dict[str, str]) -> None:
+    rt, _, _ = make_runtime()
+    assert client_for(rt).post("/v1/chat", json={"messages": [message]}, headers=AUTH).status_code == 422
+
+
+def test_an_unknown_template_is_rejected() -> None:
+    rt, _, _ = make_runtime()
+    r = client_for(rt).post("/v1/chat", json=_with_template("hola", "../policy"), headers=AUTH)
+    assert r.status_code == 404 and r.json() == {"error": "template_not_found"}

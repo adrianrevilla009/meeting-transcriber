@@ -222,6 +222,9 @@ class ProtectedChat:
         replacements: list[Replacement] = []
         messages: list[ChatMessage] = []
         for m in request.messages:
+            if m.trusted:
+                messages.append(m)
+                continue
             content = self._anonymizer.anonymize(session, m.content)
             replacements.extend(content.replacements)
             name = m.name
@@ -237,14 +240,17 @@ class ProtectedChat:
             metadata[key] = anon_value.text
         # Segunda pasada: un valor descubierto en un mensaje posterior puede seguir en uno anterior (p. ej. el sistema).
         messages = [
-            ChatMessage(m.role, self._anonymizer.sweep(session, m.content), self._sweep_name(session, m.name))
+            m
+            if m.trusted
+            else ChatMessage(m.role, self._anonymizer.sweep(session, m.content), self._sweep_name(session, m.name))
             for m in messages
         ]
         metadata = {k: self._anonymizer.sweep(session, v) for k, v in metadata.items()}
         outgoing = ChatRequest(tuple(messages), request.model, request.temperature, request.max_tokens, metadata)
         detect_ms = self._clock.perf_ms() - t0
-        # Segunda barrera sobre TODO lo que sale (contenidos, nombres, modelo y metadatos).
-        payload = [m.content for m in messages] + [m.name or "" for m in messages]
+        # Segunda barrera sobre TODO lo que sale (contenidos, nombres, modelo y metadatos), salvo las plantillas:
+        # su texto lo pone privacy-shield, no quien llama, así que no puede contener datos de la sesión.
+        payload = [m.content for m in messages if not m.trusted] + [m.name or "" for m in messages]
         payload += [request.model or "", *metadata.keys(), *metadata.values()]
         self._guard.check(session, payload)
         return outgoing, tuple(replacements), detect_ms
