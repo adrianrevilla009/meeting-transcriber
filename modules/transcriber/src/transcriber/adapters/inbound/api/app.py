@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import PlainTextResponse
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from transcriber.adapters.inbound.api.deps import Auth, get_runtime, get_session
@@ -20,6 +21,7 @@ from transcriber.adapters.inbound.api.schemas import (
     SystemInfo,
 )
 from transcriber.application.export import render_markdown
+from transcriber.application.pipeline import request_analysis, retry_failed_chunks
 from transcriber.application.runtime import Runtime
 from transcriber.config import get_settings
 from transcriber.domain.models import (
@@ -145,17 +147,20 @@ def meeting_progress(meeting_id: int, session: Session = Depends(get_session)):
 async def upload_chunk(
     meeting_id: int,
     file: UploadFile = File(...),
-    seq: int = Form(...),
-    offset_seconds: float = Form(0.0),
+    seq: int = Form(..., ge=0),
+    offset_seconds: float = Form(0.0, ge=0),
     source: str = Form("mix"),
     session: Session = Depends(get_session),
     rt: Runtime = Depends(get_runtime),
 ):
     m = _meeting(session, meeting_id)
-    if m.status != MeetingStatus.recording:
-        raise HTTPException(409, "La reunión ya no admite audio")
     if source not in {"mic", "system", "mix"}:
         raise HTTPException(422, "source debe ser mic, system o mix")
+    same = select(Chunk).where(Chunk.meeting_id == meeting_id, Chunk.source == source, Chunk.seq == seq)
+    if known := session.scalars(same).first():
+        return known  # reintento de un trozo que ya llegó: no se guarda dos veces
+    if m.status != MeetingStatus.recording:
+        raise HTTPException(409, "La reunión ya no admite audio")
     data = await file.read(MAX_CHUNK_BYTES + 1)
     if len(data) > MAX_CHUNK_BYTES:
         raise HTTPException(413, "Trozo demasiado grande")
@@ -164,7 +169,11 @@ async def upload_chunk(
     path.write_bytes(data)
     chunk = Chunk(meeting_id=meeting_id, seq=seq, source=source, offset_seconds=offset_seconds, path=str(path))
     session.add(chunk)
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError:  # dos envíos del mismo trozo a la vez: gana el primero
+        session.rollback()
+        return session.scalars(same).one()
     return chunk
 
 
@@ -204,13 +213,21 @@ def segments_after(
 
 @router.post("/meetings/{meeting_id}/analyze", response_model=MeetingOut, status_code=202, dependencies=[Auth])
 def reanalyze(meeting_id: int, session: Session = Depends(get_session)):
-    """Encola un reanálisis: el worker lo recoge al volver a pasar la reunión por 'finished'."""
+    """Pide un resumen nuevo: lo hace el worker cuando la transcripción esté completa."""
     m = _meeting(session, meeting_id)
     if m.status == MeetingStatus.recording:
         raise HTTPException(409, "La reunión sigue en curso")
-    m.status = MeetingStatus.finished
-    m.analysis_status = "pending"
+    request_analysis(m)
     session.commit()
+    return m
+
+
+@router.post("/meetings/{meeting_id}/retry", response_model=MeetingOut, status_code=202, dependencies=[Auth])
+def retry(meeting_id: int, session: Session = Depends(get_session)):
+    """Vuelve a intentar los trozos cuya transcripción falló."""
+    m = _meeting(session, meeting_id)
+    if not retry_failed_chunks(session, m):
+        raise HTTPException(409, "No hay fragmentos que reintentar")
     return m
 
 

@@ -1,10 +1,15 @@
 """Adaptador de persistencia: motor y sesiones de SQLAlchemy (Postgres en producción, SQLite en tests)."""
 
-from sqlalchemy import Engine, create_engine, inspect, text
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import Connection, Engine, create_engine, inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from transcriber.config import get_settings
-from transcriber.domain.base import Base
+
+_MIGRATION_LOCK = 7_020_417  # clave cualquiera, fija, del cerrojo de PostgreSQL
 
 _engine: Engine | None = None
 _SessionLocal: sessionmaker[Session] | None = None
@@ -28,23 +33,35 @@ def new_session() -> Session:
 
 
 def init_db() -> None:
-    from transcriber.domain import models  # noqa: F401  (registra las tablas en Base.metadata)
+    """Lleva el esquema a la última versión. La API y el worker arrancan a la vez: el cerrojo los pone en fila."""
+    with get_engine().begin() as conn:
+        if conn.dialect.name == "postgresql":
+            conn.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _MIGRATION_LOCK})
+        config = alembic_config()
+        config.attributes["connection"] = conn
+        tables = set(inspect(conn).get_table_names())
+        if "meetings" in tables and "alembic_version" not in tables:
+            _adopt(conn)
+            command.stamp(config, "0001")
+        command.upgrade(config, "head")
 
-    engine = get_engine()
-    Base.metadata.create_all(engine)
-    _add_missing_columns(engine)
+
+def alembic_config() -> Config:
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).parent / "migrations"))
+    return config
 
 
-def _add_missing_columns(engine: Engine) -> None:
-    """Bases creadas antes de existir `meetings.summary`: create_all no altera tablas existentes."""
-    cols = {c["name"] for c in inspect(engine).get_columns("meetings")}
-    if "summary" not in cols:
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE meetings ADD COLUMN summary TEXT"))
+def _adopt(conn: Connection) -> None:
+    """Base creada antes de tener migraciones: iguala la columna que algunas no llegaron a tener."""
+    if "summary" not in {c["name"] for c in inspect(conn).get_columns("meetings")}:
+        conn.execute(text("ALTER TABLE meetings ADD COLUMN summary TEXT"))
 
 
 def reset_engine() -> None:
     """Solo para tests."""
     global _engine, _SessionLocal
+    if _engine is not None:
+        _engine.dispose()
     _engine = None
     _SessionLocal = None

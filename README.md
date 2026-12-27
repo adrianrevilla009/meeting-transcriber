@@ -64,6 +64,7 @@ Graba tu micro (`mic`, aparece como "Yo") y el audio del sistema (`system`, "Otr
 | `GET /meetings/{id}/transcript` (`?format=json`) | Resumen + transcripción en `.md` |
 | `GET /search?q=texto` | Búsqueda en todas las transcripciones |
 | `POST /meetings/{id}/analyze` | Reanalizar (p. ej. tras cambiar de modelo) |
+| `POST /meetings/{id}/retry` | Reintentar los trozos cuya transcripción falló |
 | `DELETE /meetings/{id}` | Borrar todo rastro de una reunión |
 
 Todo requiere `Authorization: Bearer <MT_API_TOKEN>` salvo `/health`. Cada petición queda en `audit_log`.
@@ -111,8 +112,16 @@ make web-dev     # frontal con recarga en caliente
 ```
 Variables de entorno `MT_*` en `modules/transcriber/src/transcriber/config.py`.
 
+### Cambiar el esquema de la base de datos
+Las migraciones (Alembic) viven en `modules/transcriber/src/transcriber/adapters/outbound/persistence/migrations/versions` y
+se aplican solas al arrancar la API o el worker, sin perder datos. Una base creada antes de tenerlas se adopta sola.
+
+### Si algo se corta a medias
+Cada trozo y cada resumen se reservan con un arriendo que se renueva mientras se trabaja. Si el worker muere, otro
+(o el mismo al volver) lo recoge pasados `MT_WORKER_LEASE_SECONDS` (120). Un trozo que falla se reintenta hasta
+`MT_MAX_ATTEMPTS` (3) veces; después se puede reintentar desde la web. Resumir no detiene la transcripción.
+
 ## Pendiente / siguientes pasos
-- Migraciones con Alembic (ahora `create_all` al arrancar).
 - Diarización con pyannote (hoy: solo mic vs. sistema).
 - Búsqueda semántica con pgvector (hoy: búsqueda por texto).
 - Cifrado en reposo: usa cifrado de disco/volumen en el entorno corporativo.

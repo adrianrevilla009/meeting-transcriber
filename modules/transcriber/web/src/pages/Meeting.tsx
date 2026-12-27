@@ -302,6 +302,16 @@ export function Meeting() {
     toast("Reanálisis en cola", "info");
     void qc.invalidateQueries({ queryKey: ["meeting", id] });
   };
+  const retry = async () => {
+    try {
+      await api.retry(m.id);
+      toast("Reintentando la transcripción", "info");
+    } catch (e) {
+      toast((e as Error).message, "error");
+    }
+    void qc.invalidateQueries({ queryKey: ["meeting", id] });
+    void qc.invalidateQueries({ queryKey: ["progress", id] });
+  };
   const remove = async () => {
     await api.deleteMeeting(m.id);
     toast("Reunión eliminada", "ok");
@@ -382,8 +392,10 @@ export function Meeting() {
       )}
       {progressQ.data && progressQ.data.chunks_failed > 0 && (
         <div className="alert alert-warn">
-          <AlertTriangle size={16} /> {progressQ.data.chunks_failed} fragmentos no se pudieron transcribir (mira{" "}
-          <code>make logs</code>).
+          <AlertTriangle size={16} /> {progressQ.data.chunks_failed} fragmentos no se pudieron transcribir.
+          <button className="btn btn-sm btn-ghost" onClick={retry}>
+            <RefreshCw size={14} /> Reintentar
+          </button>
         </div>
       )}
 

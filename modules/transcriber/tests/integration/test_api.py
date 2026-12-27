@@ -19,6 +19,7 @@ PROTECTED = [
     ("get", "/meetings/1/transcript"),
     ("get", "/meetings/1/segments"),
     ("post", "/meetings/1/analyze"),
+    ("post", "/meetings/1/retry"),
     ("delete", "/meetings/1"),
     ("get", "/search?q=hola"),
     ("get", "/system"),

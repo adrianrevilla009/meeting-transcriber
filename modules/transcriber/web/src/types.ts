@@ -1,5 +1,5 @@
 export type MeetingStatus = "recording" | "finished" | "done";
-export type AnalysisStatus = "pending" | "done" | "failed" | "skipped";
+export type AnalysisStatus = "pending" | "running" | "done" | "failed" | "skipped";
 
 export interface Meeting {
   id: number;

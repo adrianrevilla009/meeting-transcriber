@@ -42,7 +42,7 @@ export type Phase = "recording" | "transcribing" | "analyzing" | "ready" | "fail
 export function phaseOf(m: Meeting): Phase {
   if (m.status === "recording") return "recording";
   if (m.status === "finished") return "transcribing";
-  if (m.analysis_status === "pending") return "analyzing";
+  if (m.analysis_status === "pending" || m.analysis_status === "running") return "analyzing";
   if (m.analysis_status === "failed") return "failed";
   return "ready";
 }

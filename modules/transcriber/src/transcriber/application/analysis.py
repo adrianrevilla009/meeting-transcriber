@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from transcriber.application.ports import AnalyzerPort
 from transcriber.config import get_settings
-from transcriber.domain.models import Meeting, Segment
+from transcriber.domain.models import Segment
 
 log = logging.getLogger(__name__)
 
@@ -30,20 +30,12 @@ def windows(segments: Sequence[Segment], max_chars: int) -> list[str]:
     return out
 
 
-def analyze_meeting(session: Session, meeting: Meeting, analyzer: AnalyzerPort | None) -> None:
-    """Genera el resumen de la reunión y lo guarda. Sin analizador (desactivado) la marca como `skipped`."""
-    if analyzer is None:
-        meeting.analysis_status = "skipped"
-        session.commit()
-        return
-
-    s = get_settings()
-    segments = session.scalars(select(Segment).where(Segment.meeting_id == meeting.id).order_by(Segment.start)).all()
-    parts = windows(segments, s.analysis_window_chars)
+def summarize_meeting(session: Session, meeting_id: int, analyzer: AnalyzerPort) -> str | None:
+    """Resumen de la reunión, o None si no hay nada que resumir. No guarda nada: lo hace quien tiene el arriendo."""
+    segments = session.scalars(select(Segment).where(Segment.meeting_id == meeting_id).order_by(Segment.start)).all()
+    parts = windows(segments, get_settings().analysis_window_chars)
+    session.rollback()  # el LLM tarda minutos: no se deja una transacción abierta mientras tanto
     partials = [p for w in parts if (p := analyzer.summarize(w).strip())]
     summary = partials[0] if len(partials) == 1 else analyzer.merge(partials) if partials else ""
-    meeting.summary = summary.strip() or None
-    meeting.analysis_status = "done"
-    meeting.analysis_error = None
-    session.commit()
-    log.info("Resumen de la reunión %s generado (%s ventanas)", meeting.id, len(parts))
+    log.info("Resumen de la reunión %s generado (%s ventanas)", meeting_id, len(parts))
+    return summary.strip() or None

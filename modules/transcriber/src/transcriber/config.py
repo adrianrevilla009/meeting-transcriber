@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     audio_retention_days: int = 0
 
     worker_poll_seconds: float = 2.0
+    worker_lease_seconds: float = 120.0  # sin latido durante este tiempo, el trabajo se da por abandonado
+    max_attempts: int = 3  # intentos por trozo antes de darlo por fallido
+    retry_seconds: float = 15.0  # espera antes de reintentar un trozo (se multiplica por el nº de intento)
 
     # Análisis con LLM local (Ollama). "none" desactiva el análisis.
     analyzer: str = "ollama"  # "ollama" | "fake" | "none"
