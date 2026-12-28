@@ -2,6 +2,7 @@
 # (stub-llm) en lugar de Ollama/Whisper/proveedores en la nube. Uso (desde la raíz del repo):
 #   docker compose -f docker-compose.yml -f e2e/docker-compose.e2e.yml --profile shield up -d --build \
 #     db api worker web privacy-shield assistant stub-llm
+# Con docker-compose.fast.yml detrás, los servicios esperan menos entre vuelta y vuelta y los tests acaban antes.
 services:
   stub-llm:
     build: ./e2e/stub_llm
@@ -16,7 +17,6 @@ services:
       MT_OLLAMA_URL: http://stub-llm:11434
       MT_TRANSCRIBER: fake
       MT_ANALYZER: ollama
-      MT_WORKER_POLL_SECONDS: "0.5"
 
   privacy-shield:
     environment:
@@ -29,5 +29,3 @@ services:
       RTA_OLLAMA_URL: http://stub-llm:11434
       RTA_SHIELD_PROVIDER: ollama
       RTA_CLASSIFIER: ollama
-      RTA_POLL_SECONDS: "0.5"
-      RTA_ANSWER_COOLDOWN_SECONDS: "1"

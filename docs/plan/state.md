@@ -24,3 +24,4 @@ El plan está terminado. No hay nada en marcha.
 - Medir Whisper en el ordenador donde se usa (`make bench-whisper MODELS=small,turbo`) y elegir modelo: el CI usa uno falso.
 - Ejecutar `make models` para bajar los modelos de voces y de búsqueda por significado, y probar las dos cosas con
   reuniones reales en español.
+- Medir con `make latency` cuánto tarda la respuesta del asistente con los modelos de verdad: el CI usa falsos.

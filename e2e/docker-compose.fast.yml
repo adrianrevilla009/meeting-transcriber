@@ -1,0 +1,10 @@
+# Esperas cortas para que los E2E acaben antes. e2e/latency.py mide sin este fichero, con las esperas de verdad.
+services:
+  worker:
+    environment:
+      MT_WORKER_POLL_SECONDS: "0.5"
+
+  assistant:
+    environment:
+      RTA_POLL_SECONDS: "0.5"
+      RTA_ANSWER_COOLDOWN_SECONDS: "1"

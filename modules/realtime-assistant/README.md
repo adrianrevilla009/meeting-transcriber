@@ -64,8 +64,8 @@ respuestas), `RTA_CLASSIFIER` (`ollama` | `rules`), `RTA_OLLAMA_MODEL` (por defe
 
 ## Límites conocidos
 
-- **Latencia**: el módulo 1 transcribe por trozos de audio. Con 12 s hay unos 15–25 s entre que alguien pregunta y
-  aparece la respuesta (trozo + Whisper + LLM). No es subtitulado en directo.
+- **Latencia**: el módulo 1 transcribe por trozos de audio. Con el de 12 s, la respuesta tarda lo que falte para
+  llenarlo, más unos 2 s del sistema, más Whisper y el LLM. `make latency` lo mide en tu ordenador.
 - Las reglas dependen de que Whisper ponga `¿?` y tildes; sin ellos detecta menos.
 - Deja de seguir la reunión solo tras `RTA_IDLE_TIMEOUT_SECONDS` (30 min) sin segmentos nuevos, o al desactivarlo.
 - Las preguntas se guardan con la reunión en el módulo 1; el texto a medio escribir de una respuesta, no.

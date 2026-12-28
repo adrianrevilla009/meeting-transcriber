@@ -24,6 +24,7 @@ personales.
 | `tests/test_assistant.py` | Una pregunta en la transcripción se detecta, se responde vía privacy-shield y la respuesta llega restaurada; ignora al usuario y lo que no va con él; preguntas manuales; bloqueo con código de error sin que salga nada; responder bajo demanda; dejar de seguir |
 | `tests/test_security.py` | Todo lo protegido rechaza tokens ausentes o erróneos; cada servicio valida su propio token; cabeceras de seguridad también a través del proxy del asistente; solo se publican los puertos previstos y solo en `127.0.0.1`; **`assistant` y `worker` no tienen salida a Internet** |
 | `tests/test_zz_resilience.py` | Con el asistente caído, la web y el transcriber siguen funcionando y vuelven a servirlo al arrancar |
+| `latency.py` | Segundos entre enviar un trozo de audio y ver la respuesta, paso a paso y con límites. Con `make latency`, lo mismo con los modelos de verdad |
 | `modules/transcriber/web/e2e/stack.spec.ts` | Navegador real (Chrome con micrófono falso): grabar → resumen; pestaña «Asistente» con pregunta manual; pregunta que llega a la transcripción con su respuesta en streaming; estado del sistema |
 
 ## Ejecutarlos

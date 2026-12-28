@@ -110,6 +110,7 @@ Para medir el efecto de cada cambio: `scripts/eval_wer.py` (ver abajo).
 | `make test-api` | Python unit + integración: verificador de citas, análisis, worker, todos los endpoints, auditoría (SQLite, transcriptor y LLM falsos) | `uv` |
 | `make test-web` | Vitest: formato, codificación WAV y troceo, subidas con reintento, cliente API y cada pantalla (Testing Library) | Node |
 | `make test-e2e` | Pipeline real (voz → Whisper → Ollama → Postgres, con WER) y navegador real (Playwright graba con un micro falso que reproduce la voz) | stack arrancado, Chrome |
+| `make latency` | Segundos entre enviar audio y ver la respuesta del asistente, con tus modelos ([límites](docs/performance.md)) | `make assistant-up` |
 | `make coverage` | Informes de cobertura | |
 
 El audio de prueba (`modules/transcriber/tests/fixtures/speech_es.wav`) es voz sintética en español con su guion exacto
