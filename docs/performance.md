@@ -29,6 +29,31 @@ en otro orden.
 - El grabador corta en una pausa en vez de a tiempo fijo, para no partir palabras entre dos trozos.
 - Los trozos de la reunión que se está grabando se transcriben antes que los atrasados.
 
+## Del audio a la respuesta
+
+Desde que el navegador envía un trozo hasta que se ve la respuesta del asistente. El CI recorre el camino completo en
+Docker ([`e2e/latency.py`](../e2e/latency.py)) y falla si la mediana pasa de su límite. **El transcriptor y el LLM son
+falsos y contestan al instante**: estos números son lo que añade el sistema, casi todo esperar a que el worker (cada 2 s)
+y el asistente (cada 1,5 s) vuelvan a mirar.
+
+| Segundos desde el envío | Mediana | La más lenta | Límite de la mediana |
+|---|---:|---:|---:|
+| El servidor confirma el audio | 0,02 | 0,02 | 0,3 |
+| Aparece el texto | 1,21 | 2,06 | 2,0 |
+| Se detecta la pregunta | 2,00 | 2,98 | 3,5 |
+| Empieza la respuesta | 2,02 | 2,99 | 4,0 |
+| Termina la respuesta | 2,02 | 3,00 | 4,0 |
+
+Al tiempo real hay que sumarle Whisper, el clasificador y el LLM, que dependen del ordenador, y hasta 12 s mientras se
+llena el trozo. Con el asistente en marcha (`make assistant-up`), mídelo en el tuyo:
+
+```bash
+make latency                    # con una pregunta grabada de ejemplo
+make latency AUDIO=mi-voz.wav   # con tu voz: el audio tiene que contener una pregunta
+```
+
+La pregunta de ejemplo es voz sintética (Piper, `es_ES-davefx-medium`, datos CC0).
+
 ## Whisper
 
 Es lo que más tarda y depende del ordenador, así que hay que medirlo en el tuyo:
