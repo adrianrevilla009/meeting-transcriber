@@ -63,7 +63,7 @@ def measure_matching(name: str, scores: Scores, ids: Sequence[str], said: Sequen
         values = scores(text)
         times.append(time.perf_counter() - start)
         best = max(range(len(values)), key=values.__getitem__)
-        ranked = sorted(set(ids), key=lambda i: -max(v for v, of in zip(values, ids, strict=True) if of == i))
+        ranked = sorted(dict.fromkeys(ids), key=lambda i: -max(v for v, of in zip(values, ids, strict=True) if of == i))
         found.append((values[best], ids[best], expected, expected in ranked[:3]))
     threshold = max((value for value, got, expected, _ in found if got != expected), default=0.0)
     known = [f for f in found if f[2] is not None]
