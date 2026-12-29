@@ -32,7 +32,7 @@ COMPOSE  := docker compose
 SERVICES := db api worker web ollama
 endif
 
-.PHONY: help gate hooks format bench bench-whisper mutation audit contracts start open web-dev test-api test-web test-e2e test-all coverage env check models whisper-model llm-model up down restart logs ps health \
+.PHONY: help gate hooks format bench bench-whisper bench-answers mutation audit contracts start open web-dev test-api test-web test-e2e test-all coverage env check models whisper-model llm-model up down restart logs ps health \
         ollama-check agent-install record meetings transcript search test clean shield-up shield-down shield-logs assistant-up assistant-down assistant-logs latency test-e2e-stack
 
 help: ## Muestra esta ayuda
@@ -134,6 +134,9 @@ bench: ## Mide la API con un año de reuniones inventadas y falla si algo va len
 bench-whisper: ## Compara velocidad y acierto de Whisper aquí: make bench-whisper MODELS=small,turbo
 	@$(COMPOSE) run --rm --no-deps -T -v "$(CURDIR)/modules/transcriber:/bench:ro" -w /bench worker \
 	  python -m bench.whisper --models "$(or $(MODELS),$(WHISPER))"
+
+bench-answers: ## Compara aquí lo que tarda cada forma de responder (preparadas, Claude con tu plan o con la API)
+	@cd modules/realtime-assistant && uv run --quiet --locked python -m bench.answers $(ARGS)
 
 mutation: ## Pruebas de mutación del filtro de privacidad (~1 min)
 	@scripts/mutation.sh

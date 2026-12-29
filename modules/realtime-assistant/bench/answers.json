@@ -1,0 +1,103 @@
+{
+  "profile": "Backend con 8 años de experiencia. 2021-2025: equipo de pagos de un banco; dividí un monolito en 14 servicios con Kotlin, Spring Boot, Kafka y Kubernetes, y bajé el tiempo medio de un pago de 900 ms a 200 ms. 2017-2021: consultora; API en Python con Django, PostgreSQL y Terraform en AWS. Mentor de dos personas júnior. Inglés C1.",
+  "prepared": [
+    {
+      "id": "presentacion",
+      "questions": ["Háblame de ti", "¿Puedes presentarte?", "Cuéntame tu trayectoria profesional"],
+      "answer": "Llevo ocho años en backend, los cuatro últimos en pagos de un banco, donde dividimos un monolito en servicios."
+    },
+    {
+      "id": "cambio",
+      "questions": ["¿Por qué quieres cambiar de empresa?", "¿Por qué buscas otro trabajo?", "¿Por qué dejas tu puesto actual?"],
+      "answer": "He cerrado la migración que me llevó allí y busco un producto donde decidir arquitectura desde el principio."
+    },
+    {
+      "id": "kafka",
+      "questions": ["¿Qué experiencia tienes con Kafka?", "¿Has trabajado con colas de mensajes o eventos?"],
+      "answer": "Lo usé cuatro años para conectar los servicios de pagos, con consumidores que toleran mensajes repetidos."
+    },
+    {
+      "id": "kubernetes",
+      "questions": ["¿Qué experiencia tienes con Kubernetes?", "¿Cómo desplegabais los servicios en contenedores?"],
+      "answer": "Desplegábamos catorce servicios; yo llevaba los límites de recursos, las sondas y el despliegue gradual."
+    },
+    {
+      "id": "logro",
+      "questions": ["¿De qué proyecto estás más orgulloso?", "¿Cuál ha sido tu mayor logro?", "Cuéntame un proyecto importante"],
+      "answer": "Bajar un pago de 900 a 200 milisegundos: medimos, quitamos llamadas en cadena y lo demás pasó a eventos."
+    },
+    {
+      "id": "conflicto",
+      "questions": ["Cuéntame un conflicto con un compañero", "¿Cómo gestionas los desacuerdos en el equipo?"],
+      "answer": "Discutíamos si dividir un servicio. Propuse medir una semana y los datos decidieron por los dos."
+    },
+    {
+      "id": "error",
+      "questions": ["Háblame de un error que cometiste", "¿Cuál ha sido tu mayor fracaso?", "¿Alguna vez has roto producción?"],
+      "answer": "Lancé una migración que bloqueó una tabla diez minutos. Desde entonces las ensayo con datos de tamaño real."
+    },
+    {
+      "id": "debilidad",
+      "questions": ["¿Cuál es tu mayor debilidad?", "¿Qué aspectos tienes que mejorar?", "Dime un defecto tuyo"],
+      "answer": "Me cuesta delegar lo que ya sé hacer. Ahora reparto esas tareas y me quedo solo con la revisión."
+    },
+    {
+      "id": "fortaleza",
+      "questions": ["¿Cuáles son tus puntos fuertes?", "¿Qué se te da mejor?", "Dime tres virtudes tuyas"],
+      "answer": "Convierto un problema difuso en algo medible y explico decisiones técnicas a quien no es técnico."
+    },
+    {
+      "id": "salario",
+      "questions": ["¿Cuáles son tus expectativas salariales?", "¿Cuánto quieres ganar?", "¿Qué sueldo buscas?"],
+      "answer": "Prefiero conocer antes el alcance del puesto. ¿Qué banda tenéis prevista?"
+    },
+    {
+      "id": "incorporacion",
+      "questions": ["¿Cuándo podrías incorporarte?", "¿Qué disponibilidad tienes?", "¿Cuánto preaviso tienes que dar?"],
+      "answer": "Tengo que avisar con quince días, así que en unas tres semanas."
+    },
+    {
+      "id": "futuro",
+      "questions": ["¿Dónde te ves en cinco años?", "¿Cuáles son tus objetivos profesionales?"],
+      "answer": "Como referente técnico de un producto, todavía programando y ayudando a crecer al equipo."
+    }
+  ],
+  "said": [
+    ["Bueno, para empezar, cuéntanos un poco sobre ti.", "presentacion"],
+    ["¿Nos haces un resumen de tu carrera hasta ahora?", "presentacion"],
+    ["¿Y qué te motiva a dejar tu empresa actual?", "cambio"],
+    ["¿Por qué estás buscando un cambio ahora?", "cambio"],
+    ["Vale, ¿y con Kafka qué tal, lo has usado en producción?", "kafka"],
+    ["¿Habéis usado algún sistema de mensajería entre servicios?", "kafka"],
+    ["¿Qué nivel tienes de Kubernetes?", "kubernetes"],
+    ["¿Cómo hacíais los despliegues en contenedores en tu equipo?", "kubernetes"],
+    ["Háblame de algún proyecto del que te sientas orgulloso.", "logro"],
+    ["¿Qué es lo más importante que has conseguido en tu carrera?", "logro"],
+    ["¿Has tenido algún conflicto con alguien del equipo y cómo lo resolviste?", "conflicto"],
+    ["¿Qué haces cuando no estás de acuerdo con un compañero?", "conflicto"],
+    ["Cuéntame alguna vez que te hayas equivocado.", "error"],
+    ["¿Recuerdas algún fallo gordo en producción por tu culpa?", "error"],
+    ["¿Qué dirías que es lo que peor llevas?", "debilidad"],
+    ["Dime alguna debilidad que tengas.", "debilidad"],
+    ["¿En qué destacas frente a otros candidatos?", "fortaleza"],
+    ["¿Cuáles dirías que son tus fortalezas?", "fortaleza"],
+    ["¿Qué rango salarial estás buscando?", "salario"],
+    ["¿Cuánto te gustaría cobrar?", "salario"],
+    ["Si te cogemos, ¿cuándo podrías empezar?", "incorporacion"],
+    ["¿Cuál es tu disponibilidad para incorporarte?", "incorporacion"],
+    ["¿Cómo te ves dentro de cinco años?", "futuro"],
+    ["¿Qué objetivos tienes a largo plazo?", "futuro"],
+    ["¿Cómo diseñarías un acortador de direcciones web?", null],
+    ["¿Qué diferencia hay entre un índice hash y uno en árbol?", null],
+    ["¿Qué experiencia tienes con React?", null],
+    ["¿Cómo gestionas los secretos de una aplicación?", null],
+    ["¿Qué es una transacción distribuida?", null],
+    ["¿Cuándo usarías una base de datos no relacional?", null],
+    ["¿Tienes alguna pregunta para nosotros?", null],
+    ["¿Se oye bien, me escuchas?", null],
+    ["¿Qué sabes de nuestra empresa?", null],
+    ["¿Cómo pruebas un servicio que depende de otros?", null],
+    ["¿Has dirigido equipos alguna vez?", null],
+    ["¿Qué opinas del trabajo en remoto?", null]
+  ]
+}

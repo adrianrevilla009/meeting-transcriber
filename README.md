@@ -111,6 +111,7 @@ Para medir el efecto de cada cambio: `scripts/eval_wer.py` (ver abajo).
 | `make test-web` | Vitest: formato, codificación WAV y troceo, subidas con reintento, cliente API y cada pantalla (Testing Library) | Node |
 | `make test-e2e` | Pipeline real (voz → Whisper → Ollama → Postgres, con WER) y navegador real (Playwright graba con un micro falso que reproduce la voz) | stack arrancado, Chrome |
 | `make latency` | Segundos entre enviar audio y ver la respuesta del asistente, con tus modelos ([límites](docs/performance.md)) | `make assistant-up` |
+| `make bench-answers` | Segundos hasta las primeras palabras con respuestas preparadas y con Claude ([qué compara](modules/realtime-assistant/README.md)) | Claude Code con sesión, Ollama |
 | `make coverage` | Informes de cobertura | |
 
 El audio de prueba (`modules/transcriber/tests/fixtures/speech_es.wav`) es voz sintética en español con su guion exacto
