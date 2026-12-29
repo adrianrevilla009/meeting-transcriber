@@ -20,7 +20,8 @@ pregunta, para poder usarla en una entrevista. Diseño acordado: primero respues
 sin LLM; si ninguna encaja, Claude, con el texto filtrado y lo que venga al caso del CV.
 
 1. **Medir** las formas de responder en el portátil donde se usa: `make bench-answers`. Hecho; falta ejecutarlo.
-2. Medir una transcripción más rápida (Parakeet) y el corte al detectar una pausa, en lugar de trozos de 12 s.
+2. Medir en el portátil una transcripción más rápida (`make bench-parakeet`, listo) y el corte al detectar una pausa, en
+   lugar de trozos de 12 s.
 3. Construir el camino rápido con lo que gane.
 
 Visto de paso, por confirmar con una llamada real: el asistente envía `temperature` a `claude-sonnet-5-5`, que según la
