@@ -62,6 +62,18 @@ respuestas), `RTA_CLASSIFIER` (`ollama` | `rules`), `RTA_OLLAMA_MODEL` (por defe
 `RTA_AUTO_ANSWER`, `RTA_ANSWER_COOLDOWN_SECONDS`, `RTA_POLL_SECONDS`, `RTA_CONTEXT_CHARS`,
 `RTA_MIN_QUESTION_SCORE`, `RTA_SHIELD_PROVIDER`/`RTA_SHIELD_MODEL`.
 
+## Qué forma de responder es más rápida
+
+`make bench-answers` lo mide en tu ordenador, con preguntas de entrevista y un perfil inventado
+([`bench/answers.json`](bench/answers.json)). Todavía no cambia el asistente: sirve para elegir.
+
+- **Respuestas preparadas**, sin LLM: cuánto se tarda en encontrar la que toca y cuántas veces acierta, por palabras y
+  por significado (`embeddinggemma`, el modelo que ya baja `make models`).
+- **Claude**: segundos hasta las primeras palabras con tu plan (`claude -p`, con la sesión de Claude Code, arrancándolo
+  cada vez o dejándolo abierto) y con la API de pago, si `ANTHROPIC_API_KEY` está definida.
+
+Gasta unas 45 preguntas cortas de tu plan. `make bench-answers ARGS=--no-claude` mide solo lo que no sale de aquí.
+
 ## Límites conocidos
 
 - **Latencia**: el módulo 1 transcribe por trozos de audio. Con el de 12 s, la respuesta tarda lo que falte para

@@ -66,3 +66,16 @@ make bench-whisper MODELS=small,turbo    # comparar modelos (descargados antes c
 Muestra los segundos que tarda por minuto de audio y las palabras que falla en la grabación de ejemplo. Para que la
 vista en directo no se retrase, la suma de micrófono y sistema debe quedar por debajo de 60 s por minuto. Después se
 ajusta en `.env`: `MT_WHISPER_MODEL`, `MT_WHISPER_BEAM_SIZE`, `MT_WHISPER_BATCH_SIZE`, `MT_WHISPER_THREADS`.
+
+### Parakeet, para la vista en directo
+
+`make bench-parakeet` mide un transcriptor local más rápido (NVIDIA Parakeet v3, CC-BY 4.0). Todavía no lo usa la
+aplicación. En un servidor de 4 núcleos sin GPU, con Whisper `small` ejecutado también en sherpa-onnx (int8):
+
+| | Pregunta de 8 s | 15 s de voz | Palabras falladas |
+|---|---:|---:|---:|
+| Whisper small | 2,72 s | 5,89 s | 2 % |
+| Parakeet v3 | 0,56 s | 0,76 s | 5 % |
+
+Es una sola voz sintética, y uno de los fallos de cada uno es escribir «15» por «quince»: antes de elegir hay que
+probarlo con voces reales.
